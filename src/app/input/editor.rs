@@ -129,6 +129,10 @@ impl App {
             }
             return;
         }
+        // A diagram in the viewer takes every key (F49).
+        if self.diagram_view.is_some() && self.handle_diagram_key(key) {
+            return;
+        }
         // An open Peek or hover (F31), then the list of suggestions (F26), take their keys
         // first.
         if (self.peek.is_some() || self.hover.is_some()) && self.handle_intelligence_key(key) {

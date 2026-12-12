@@ -879,6 +879,15 @@ impl App {
         }
     }
 
+    /// A SQLite file opens in the Database panel, its tables at hand (F07, Q108).
+    pub(super) fn open_database_file(&mut self, path: PathBuf) -> Result<()> {
+        self.flush_active_file();
+        self.database.open_file(path);
+        (self.show_database, self.show_git) = (true, false);
+        self.focus = super::Focus::Database;
+        Ok(())
+    }
+
     /// Ctrl+C or Ctrl+X in the Explorer: the selected file or folder.
     pub(super) fn hold_selected_entry(&mut self, cut: bool) {
         if let Some(entry) = self.entries.get(self.selected_entry) {

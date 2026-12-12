@@ -546,7 +546,7 @@ fn highlight_line(
         .collect()
 }
 
-fn is_mermaid_path(path: &Path) -> bool {
+pub(super) fn is_mermaid_path(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| {

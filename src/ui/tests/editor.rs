@@ -805,3 +805,84 @@ fn the_editor_says_view_or_edit_in_its_title_and_status_bar() {
         "{text}"
     );
 }
+
+#[test]
+fn the_diagram_viewer_draws_its_zoom_and_hint_at_80x24() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("flow.md");
+    let edges = (0..12)
+        .map(|index| format!("  Step{index} --> Step{}", index + 1))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(
+        &path,
+        format!("# Flow\n\n```mermaid\ngraph LR\n{edges}\n```\n"),
+    )
+    .unwrap();
+    for (width, height) in [(80, 24), (60, 20)] {
+        let mut app = App::new(directory.path().to_path_buf()).unwrap();
+        app.show_explorer = false;
+        app.open_file(path.clone()).unwrap();
+        settle(&mut app);
+        let text = frame(&mut app, width, height);
+        let (row, line) = text
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains("Step0"))
+            .expect("the diagram is drawn");
+        let column = line.chars().take(line.find("Step0").unwrap()).count() as u16;
+        click(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Left),
+            column,
+            row as u16,
+        );
+        click(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            column,
+            row as u16,
+        );
+        settle(&mut app);
+        let text = frame(&mut app, width, height);
+        for expected in ["Diagram 100%", "Show all [F]", "Esc back", "Step0"] {
+            assert!(
+                text.contains(expected),
+                "{width}x{height}: {expected}\n{text}"
+            );
+        }
+        app.handle_key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE));
+        let text = frame(&mut app, width, height);
+        assert!(
+            !text.contains("Show all [F]") && !text.contains("Diagram 100%"),
+            "{text}"
+        );
+        assert!(
+            text.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c)),
+            "{text}"
+        );
+        app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        let text = frame(&mut app, width, height);
+        assert!(
+            !text.contains("Diagram ") && text.contains("Step0"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_broken_mmd_file_says_why_in_its_title() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("broken.mmd");
+    std::fs::write(&path, "notADiagram {{{\n").unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    app.show_explorer = false;
+    app.open_file(path).unwrap();
+    settle(&mut app);
+    let text = frame(&mut app, 120, 20);
+    assert!(
+        text.contains("Not drawn") && text.contains("notADiagram"),
+        "{text}"
+    );
+}

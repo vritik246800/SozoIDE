@@ -552,3 +552,41 @@ fn a_document_ticks_its_tasks_follows_links_to_headings_and_notes_and_lists_its_
     assert_eq!(rows.len(), 1, "the one heading of index.md");
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
 }
+
+#[test]
+fn opening_a_sqlite_file_shows_its_tables() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("shop.db");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("CREATE TABLE orders (id INTEGER);")
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let mut app = test_app();
+    app.open_file(path.clone()).unwrap();
+    assert!(app.open_files.is_empty(), "not a tab of text");
+    assert!(app.show_database && app.focus == Focus::Database);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let panel = app.database.panel.blocking_lock();
+        if panel.catalog.is_some() || panel.error.is_some() {
+            assert_eq!(panel.error, None);
+            assert!(panel.catalog.as_ref().unwrap().object("orders").is_some());
+            assert!(panel.active_config().is_some_and(|c| c.temporary));
+            break;
+        }
+        drop(panel);
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the tables never came"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Nothing was written to the file by opening it.
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    // A file named .db that is not one stays a binary file.
+    let fake = directory.path().join("fake.db");
+    std::fs::write(&fake, [0u8, 159, 146, 150]).unwrap();
+    let error = app.open_file(fake).unwrap_err().to_string();
+    assert!(error.contains("binary file"), "{error}");
+}

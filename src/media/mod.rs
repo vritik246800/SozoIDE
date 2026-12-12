@@ -14,6 +14,7 @@ use ratatui::text::Line;
 
 mod ascii;
 mod captions;
+mod icon;
 mod model;
 mod video;
 
@@ -55,8 +56,10 @@ pub fn small_picture(path: &Path, largest: u32) -> Option<RgbaImage> {
 pub fn kind(path: &Path) -> Option<Kind> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "ico" | "webp" | "tif" | "tiff" | "tga"
-        | "ppm" | "pgm" | "pbm" | "pam" | "pnm" | "qoi" | "hdr" | "svg" => Some(Kind::Picture),
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "ico" | "cur" | "webp" | "tif" | "tiff"
+        | "tga" | "ppm" | "pgm" | "pbm" | "pam" | "pnm" | "qoi" | "hdr" | "svg" => {
+            Some(Kind::Picture)
+        }
         "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "mp3" | "flac" | "wav" | "ogg" | "m4a"
         | "opus" | "aac" => Some(Kind::Video),
         "glb" | "gltf" => Some(Kind::Model),
@@ -98,13 +101,18 @@ impl Media {
             Kind::Picture if is_gif(path) => animation(path)?,
             Kind::Picture if is_svg(path) => Content::Picture(svg(path)?),
             Kind::Picture => {
-                let mut reader = image::ImageReader::open(path)
-                    .with_context(|| format!("Could not open {}", path.display()))?
-                    .with_guessed_format()?;
-                reader.limits(limits());
-                let picture = reader
-                    .decode()
-                    .with_context(|| format!("Could not decode {}", path.display()))?;
+                let picture = if icon::is_icon(path) {
+                    let bytes = std::fs::read(path)
+                        .with_context(|| format!("Could not open {}", path.display()))?;
+                    icon::decode(&bytes, limits())
+                } else {
+                    let mut reader = image::ImageReader::open(path)
+                        .with_context(|| format!("Could not open {}", path.display()))?
+                        .with_guessed_format()?;
+                    reader.limits(limits());
+                    reader.decode().map_err(anyhow::Error::from)
+                }
+                .with_context(|| format!("Could not decode {}", path.display()))?;
                 let picture = if picture.width().max(picture.height()) > LARGEST_PICTURE {
                     picture.thumbnail(LARGEST_PICTURE, LARGEST_PICTURE)
                 } else {

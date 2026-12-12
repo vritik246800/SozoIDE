@@ -487,6 +487,44 @@ impl DatabasePanel {
         Ok(id)
     }
 
+    /// A SQLite file opened from the Explorer (F07, Q108): a temporary connection, made active
+    /// and kept out of `connections.toml`; opened again, the same one.
+    pub async fn open_file(&mut self, path: std::path::PathBuf) -> Result<()> {
+        let database = path.display().to_string();
+        if let Some(index) = self.connections.iter().position(|connection| {
+            connection.temporary && connection.database.as_deref() == Some(&database)
+        }) {
+            let id = self.connections[index].id.clone();
+            self.selection = index;
+            return self.set_active_connection(&id);
+        }
+        let opened = path.clone();
+        let pool = tokio::task::spawn_blocking(move || store::open_sqlite_file(&opened))
+            .await
+            .map_err(|_| anyhow!("SQLite open task failed"))??;
+        let name = path.file_name().map_or_else(
+            || database.clone(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let config = ConnectionConfig {
+            id: format!("file-{}", self.connections.len() + self.pools.len()),
+            name: format!("{name} (not saved)"),
+            driver: crate::database::Driver::SQLite,
+            url: None,
+            database: Some(database),
+            host: None,
+            port: None,
+            username: None,
+            tls: Default::default(),
+            temporary: true,
+        };
+        self.pools.insert(config.id.clone(), pool);
+        self.active_connection = Some(config.id.clone());
+        self.connections.push(config);
+        self.selection = self.connections.len() - 1;
+        Ok(())
+    }
+
     /// Reads the tables and views of the active connection; a new connection starts with an
     /// empty diagram.
     pub async fn load_catalog(&mut self) -> Result<()> {

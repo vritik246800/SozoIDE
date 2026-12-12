@@ -90,6 +90,7 @@ enum TaskKind {
     Test(ConnectionForm),
     Save(ConnectionForm),
     Catalog,
+    File(std::path::PathBuf),
     Run(QueryCancellation, QueryKind),
     Edit(Statement),
 }
@@ -699,6 +700,13 @@ impl DatabaseController {
         }
     }
 
+    /// A SQLite file from the Explorer: its tables, as a connection not saved (F07, Q108).
+    pub fn open_file(&mut self, path: std::path::PathBuf) {
+        if !self.operation {
+            self.spawn(TaskKind::File(path));
+        }
+    }
+
     pub fn action(&mut self, action: DatabaseAction) {
         match action {
             DatabaseAction::Tab(tab) => self.with_panel_mut(|panel| panel.tab = tab),
@@ -923,6 +931,10 @@ impl DatabaseController {
                     Err(error) => panel.error = Some(error.to_string()),
                 },
                 TaskKind::Catalog => load_workspace(&mut panel).await,
+                TaskKind::File(path) => match panel.open_file(path).await {
+                    Ok(()) => load_workspace(&mut panel).await,
+                    Err(error) => panel.error = Some(error.to_string()),
+                },
                 TaskKind::Run(cancellation, kind) => {
                     if let Err(error) = panel.execute(cancellation, kind).await {
                         panel.error = Some(error.to_string());

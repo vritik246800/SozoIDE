@@ -13,6 +13,10 @@ impl App {
             }
             return;
         }
+        // A diagram in the viewer takes the mouse over it (F49).
+        if self.diagram_view.is_some() && self.handle_diagram_mouse(mouse) {
+            return;
+        }
         let point = (mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Down(crossterm::event::MouseButton::Left) => {
@@ -428,6 +432,10 @@ impl App {
                             let heading = file.wiki_heading_at(row, column);
                             self.open_wiki_link(&target);
                             return self.go_to_heading(heading.as_deref());
+                        }
+                        // A drawn diagram opens in the viewer (F49).
+                        if mouse.modifiers.is_empty() && file.drawn_diagram_at(row).is_some() {
+                            return self.click_diagram(row, point);
                         }
                         // A task box ticks; a link or a note goes where it points.
                         if mouse.modifiers.is_empty() && file.toggle_task_at(row, column) {

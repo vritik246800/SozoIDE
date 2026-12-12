@@ -788,6 +788,13 @@ pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regi
                     problems,
                     &margin,
                 );
+                if app
+                    .diagram_view
+                    .as_ref()
+                    .is_some_and(|focus| focus.tab == index)
+                {
+                    super::diagram::render_viewer(frame, app, body);
+                }
                 if pane == active_pane {
                     render_completion(frame, app, index, body);
                     render_peek(frame, app, regions, index, body);
@@ -1441,6 +1448,9 @@ fn render_file(
     // A page of text of a PDF says which page it is, like a page drawn as a picture.
     if let Some((page, pages)) = file.page() {
         block = block.title_top(Line::from(format!(" Page {}/{pages} ", page + 1)).right_aligned());
+    } else if file.diagram_broken() {
+        let hint = " Not drawn: this diagram type or its text is not one SozoIDE draws ";
+        block = block.title_top(Line::from(hint).right_aligned());
     } else if let Some(mode) = margin.mode.filter(|_| !file.read_only) {
         block = block.title_top(Line::from(super::components::mode_span(mode)).right_aligned());
     }

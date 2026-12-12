@@ -65,7 +65,7 @@ struct TableRow {
     cells: Vec<Cell>,
 }
 
-struct MarkdownTable {
+pub(super) struct MarkdownTable {
     start: usize,
     end: usize,
     rows: Vec<TableRow>,
@@ -158,14 +158,14 @@ impl MarkdownTable {
 }
 
 /// A closed fenced block, drawn in a frame or, for Mermaid, as a diagram.
-struct Fence {
-    start: usize,
+pub(super) struct Fence {
+    pub(super) start: usize,
     /// One past the closing fence.
-    end: usize,
-    language: String,
+    pub(super) end: usize,
+    pub(super) language: String,
     /// The widest line of the block.
-    width: usize,
-    diagram: Option<Vec<String>>,
+    pub(super) width: usize,
+    pub(super) diagram: Option<Vec<String>>,
 }
 
 impl Fence {
@@ -265,11 +265,11 @@ impl Row {
 }
 
 pub struct MarkdownDocument {
-    tables: Vec<MarkdownTable>,
-    fences: Vec<Fence>,
-    code: Vec<bool>,
+    pub(super) tables: Vec<MarkdownTable>,
+    pub(super) fences: Vec<Fence>,
+    pub(super) code: Vec<bool>,
     /// The pictures of the lines that are only `![alt](file)`: the line and its half blocks.
-    images: Vec<(usize, Vec<Line<'static>>)>,
+    pub(super) images: Vec<(usize, Vec<Line<'static>>)>,
 }
 
 /// How wide a picture in a document is drawn, in cells, and how tall at most.
@@ -542,7 +542,7 @@ impl MarkdownDocument {
         fences.chain(tables).chain(images).max().unwrap_or(0)
     }
 
-    fn fence(&self, row: usize) -> Option<&Fence> {
+    pub(super) fn fence(&self, row: usize) -> Option<&Fence> {
         self.fences.iter().find(|fence| fence.contains(row))
     }
 
@@ -558,7 +558,7 @@ thread_local! {
 
 /// A Mermaid block drawn with box characters (`editor::mermaid`); `None` keeps the code frame.
 /// Each key parses the Markdown again: a diagram whose text did not change is not drawn again.
-fn render_diagram(body: &[String]) -> Option<Vec<String>> {
+pub(super) fn render_diagram(body: &[String]) -> Option<Vec<String>> {
     let source = body.join("\n");
     DRAWN.with_borrow_mut(|drawn| {
         if let Some(diagram) = drawn.get(&source) {

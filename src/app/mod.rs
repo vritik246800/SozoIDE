@@ -21,6 +21,7 @@ mod arrange;
 mod blame;
 mod code;
 mod debugging;
+mod diagram;
 mod editing;
 mod explorer;
 mod finder;
@@ -304,6 +305,8 @@ pub struct App {
     pub setup: Option<Setup>,
     /// Reading or editing (F48); the unit tests' app always edits unless a test turns it on.
     pub modal: modal::Modal,
+    /// The diagram in the viewer (F49).
+    pub diagram_view: Option<diagram::DiagramFocus>,
 }
 
 impl App {
@@ -477,6 +480,7 @@ impl App {
             setup_due,
             setup: None,
             modal: modal::Modal::new(crate::settings::get().modal_editing && !cfg!(test)),
+            diagram_view: None,
         };
         app.refresh_entries()?;
         app.restore_session()?;
@@ -1031,6 +1035,9 @@ impl App {
             }
             self.focus = Focus::Editor;
             return Ok(());
+        }
+        if crate::database::is_sqlite_file(&path) {
+            return self.open_database_file(path);
         }
         // A text file this large is read whole into memory: say so and wait for Enter (R11).
         if crate::editor::is_huge_text(&path) {

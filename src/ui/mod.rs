@@ -1,5 +1,6 @@
 mod components;
 mod debug;
+mod diagram;
 mod editor;
 mod explorer;
 mod guides;
