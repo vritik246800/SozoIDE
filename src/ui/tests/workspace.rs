@@ -411,14 +411,14 @@ fn terminal_tabs_sit_in_the_border_and_answer_to_the_mouse() {
     assert!(
         border.contains("Bottom terminal [")
             && border.contains(" 1")
-            && border.ends_with(" ─ + ─ | ─╮"),
+            && border.ends_with(" ─ + ─ \u{f0db} ─╮"),
         "{border}"
     );
     let border = top(&terminal, right);
     assert!(
         border.contains("Right terminal")
             && border.matches(" x ─").count() == 2
-            && border.ends_with(" x ─ + ─ | ─╮"),
+            && border.ends_with(" x ─ + ─ \u{f0c9} ─╮"),
         "{border}"
     );
     assert_eq!(app.regions.terminal_tabs.len(), 3);
@@ -444,7 +444,7 @@ fn terminal_tabs_sit_in_the_border_and_answer_to_the_mouse() {
     }
     let border = top(&terminal, bottom);
     assert!(
-        border.matches(" x ─").count() == 3 && border.ends_with(" x ─ | ─╮"),
+        border.matches(" x ─").count() == 3 && border.ends_with(" x ─ \u{f0db} ─╮"),
         "{border}"
     );
     assert!(

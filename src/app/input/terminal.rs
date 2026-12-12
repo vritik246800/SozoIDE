@@ -123,7 +123,17 @@ impl App {
         self.terminal_selection = None;
     }
 
-    /// `Shift+F6` or the `|` button: the shell on screen and the next side by side, or one again.
+    /// The split of each terminal follows where its panel is (F04): on the left or the right
+    /// of another panel its shells stack, above or below one they sit side by side.
+    pub(crate) fn orient_terminals(&mut self) {
+        use crate::app::{Panel, SplitDirection};
+        self.bottom_terminal.stacked =
+            self.tiles.around(Panel::BottomTerminal) == Some(SplitDirection::Columns);
+        self.right_terminal.stacked =
+            self.tiles.around(Panel::RightTerminal) == Some(SplitDirection::Columns);
+    }
+
+    /// `Shift+F6` or the split button: the shell on screen and the next together, or one again.
     pub(in crate::app) fn split_terminal(&mut self, panel: Focus) {
         let root = self.root.clone();
         let terminals = self.terminals(panel);

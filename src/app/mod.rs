@@ -85,11 +85,13 @@ pub const TUTORIAL_STEPS: usize = 7;
 /// Nerd Fonts glyphs by their `nerd_fonts` name. Copied instead of `NerdFonts::load()`, which
 /// reads its table at runtime from the build machine's cargo registry and panics on every other
 /// machine (ERRORS.md E10); a test keeps them equal to the crate's table.
-const ICONS: [(&str, char); 4] = [
+const ICONS: [(&str, char); 6] = [
     ("custom-folder", '\u{e5ff}'),
     ("dev-git_branch", '\u{e725}'),
     ("custom-folder_open", '\u{e5fe}'),
     ("dev-terminal", '\u{e795}'),
+    ("fa-columns", '\u{f0db}'),
+    ("fa-bars", '\u{f0c9}'),
 ];
 
 pub struct App {

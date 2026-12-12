@@ -305,6 +305,26 @@ impl Tile {
         go(second, true, two, tiling);
     }
 
+    /// How the split right above `panel` shares its room: `Columns` when it sits on the left
+    /// or the right of something, `Rows` above or below; none when it is alone.
+    pub fn around(&self, panel: Panel) -> Option<SplitDirection> {
+        let Self::Split {
+            direction,
+            first,
+            second,
+        } = self
+        else {
+            return None;
+        };
+        if [first, second]
+            .iter()
+            .any(|side| ***side == Self::Panel(panel))
+        {
+            return Some(*direction);
+        }
+        first.around(panel).or_else(|| second.around(panel))
+    }
+
     fn at(&self, path: &[bool]) -> Option<&Self> {
         match (path.split_first(), self) {
             (None, tile) => Some(tile),

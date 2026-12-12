@@ -18,7 +18,7 @@ const PROGRAMS: [(&str, usize); 14] = [
     ("src/main.rs", 1),
     ("src/media/captions.rs", 1),
     ("src/media/video.rs", 3),
-    ("src/terminal/mod.rs", 4),
+    ("src/terminal/mod.rs", 5),
     ("src/update/deps.rs", 5),
     ("src/update/install.rs", 12),
     ("src/update/mod.rs", 1),

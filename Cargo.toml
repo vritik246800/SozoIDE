@@ -78,6 +78,11 @@ budgets = []
 syntect = { version = "5.3", default-features = false, features = ["parsing", "yaml-load", "dump-create", "regex-fancy"] }
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 
+[target.'cfg(windows)'.dependencies]
+# The program that opened `sozo` (cmd, pwsh or powershell), for the shell of its terminals
+# (F04, Q110): only the process list, on Windows only.
+sysinfo = { version = "=0.40.5", default-features = false, features = ["system"] }
+
 [dev-dependencies]
 # Only to check the copied glyphs: it reads its table from the build machine at runtime (E10).
 nerd_fonts = "0.1.9"

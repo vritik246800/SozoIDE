@@ -69,6 +69,8 @@ pub fn without_colour(buffer: &mut ratatui::buffer::Buffer) {
 pub const SMALLEST: (u16, u16) = (40, 10);
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
+    // Where each terminal sits says how its split shares the panel (F04), before it is drawn.
+    app.orient_terminals();
     let area = frame.area();
     if area.width < SMALLEST.0 || area.height < SMALLEST.1 {
         let text = format!(

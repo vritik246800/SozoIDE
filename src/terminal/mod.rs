@@ -15,6 +15,7 @@ use vt100::{MouseProtocolEncoding, MouseProtocolMode, Parser, Screen};
 type Shell = (Box<dyn MasterPty + Send>, Box<dyn Child>);
 
 mod find;
+mod shell;
 #[cfg(test)]
 pub use find::link_in;
 pub use find::{Link, TerminalSearch, find_in, web_address};
@@ -166,6 +167,8 @@ pub struct Terminals {
     pub renaming: Option<String>,
     /// Two shells side by side: the one on screen and the next (TODO 5.2.4).
     pub split: bool,
+    /// Split one above the other instead (a panel on the left or the right, F04).
+    pub stacked: bool,
 }
 
 impl Terminals {
@@ -177,6 +180,7 @@ impl Terminals {
             search: None,
             renaming: None,
             split: false,
+            stacked: false,
         };
         for _ in 0..count.max(1) {
             panel.add(cwd);
@@ -272,17 +276,26 @@ impl Terminals {
             .collect()
     }
 
-    /// Every shell of the panel takes the size of its area; split, each takes half of it.
+    /// Every shell of the panel takes the size of its area; split, each takes half of it —
+    /// half the height when stacked, half the width side by side (one cell for the line).
     pub fn resize(&mut self, size: (u16, u16)) {
-        let size = if self.split && self.tabs.len() > 1 {
-            ((size.0 / 2).saturating_sub(1).max(1), size.1)
-        } else {
-            size
+        let half = |length: u16| (length / 2).saturating_sub(1).max(1);
+        let size = match (self.split && self.tabs.len() > 1, self.stacked) {
+            (false, _) => size,
+            (true, false) => (half(size.0), size.1),
+            (true, true) => (size.0, half(size.1)),
         };
         for terminal in &mut self.tabs {
             terminal.resize(size);
         }
     }
+}
+
+/// The shell of the program that opened `sozo`, worked out once (F04, Q110).
+#[cfg(all(windows, not(test)))]
+fn windows_shell() -> &'static str {
+    static SHELL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    SHELL.get_or_init(|| shell::windows_shell(&shell::parents(), shell::pwsh_found()).program())
 }
 
 /// The shell of the tests: the plainest one of the system, with no startup files.
@@ -322,8 +335,10 @@ impl Terminal {
                 command.env_remove("TMUX");
                 command
             }
-            #[cfg(not(test))]
+            #[cfg(all(not(test), not(windows)))]
             None => CommandBuilder::new_default_prog(),
+            #[cfg(all(not(test), windows))]
+            None => CommandBuilder::new(windows_shell()),
             // The tests never run the login shell of whoever runs them, nor its startup
             // files: hundreds of them at once made the tests that wait for a shell fail
             // now and then (E70).
@@ -940,6 +955,35 @@ mod tests {
         assert_eq!(panel.tabs.len(), 1);
         panel.resize((50, 10));
         assert_eq!(panel.current().size(), (50, 10));
+    }
+
+    #[test]
+    fn a_split_panel_halves_its_width_or_its_height_as_told() {
+        let cwd = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let mut panel = Terminals::new(&cwd, 2, None);
+        panel.resize((80, 24));
+        assert_eq!(
+            panel.current().size(),
+            (80, 24),
+            "one shell takes all of it"
+        );
+        panel.split = true;
+        panel.resize((80, 24));
+        assert!(panel.tabs.iter().all(|tab| tab.size() == (39, 24)));
+        panel.stacked = true;
+        panel.resize((80, 24));
+        assert!(panel.tabs.iter().all(|tab| tab.size() == (80, 11)));
+        // Tiny panels never give a shell no room at all.
+        panel.resize((80, 2));
+        assert_eq!(panel.current().size(), (80, 1));
+        panel.stacked = false;
+        panel.resize((3, 5));
+        assert_eq!(panel.current().size(), (1, 5));
+        // With one shell left, split means nothing.
+        panel.close(1);
+        panel.stacked = true;
+        panel.resize((60, 20));
+        assert_eq!(panel.current().size(), (60, 20));
     }
 
     #[cfg(windows)]

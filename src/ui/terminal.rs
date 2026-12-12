@@ -79,8 +79,31 @@ pub(super) fn render_terminal(
     let block = panel_block(title, focused);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    // Split: the shell on screen on the left, the next one on the right.
-    let shown: Vec<(&Terminal, Rect, bool)> = if terminals.split && count > 1 {
+    // Split: the shell on screen on top and the next below it when the panel is on a side
+    // (`stacked`), else on the left and the next on the right (F04).
+    let shown: Vec<(&Terminal, Rect, bool)> = if terminals.split && count > 1 && terminals.stacked {
+        let half = inner.height / 2;
+        let other = (terminals.active + 1) % count;
+        vec![
+            (
+                terminal,
+                Rect {
+                    height: half.saturating_sub(1),
+                    ..inner
+                },
+                true,
+            ),
+            (
+                &terminals.tabs[other],
+                Rect {
+                    y: inner.y + half,
+                    height: inner.height - half,
+                    ..inner
+                },
+                false,
+            ),
+        ]
+    } else if terminals.split && count > 1 {
         let half = inner.width / 2;
         let other = (terminals.active + 1) % count;
         vec![
@@ -112,7 +135,13 @@ pub(super) fn render_terminal(
             frame.render_widget(PseudoTerminal::new(parser.screen()).cursor(cursor), *place);
         }
     }
-    if shown.len() == 2 {
+    if shown.len() == 2 && terminals.stacked {
+        let y = shown[1].1.y.saturating_sub(1);
+        let line = "─".repeat(usize::from(inner.width));
+        frame
+            .buffer_mut()
+            .set_string(inner.x, y, line, Style::default().fg(MUTED));
+    } else if shown.len() == 2 {
         let x = shown[1].1.x.saturating_sub(1);
         for y in inner.y..inner.bottom() {
             frame
@@ -173,8 +202,16 @@ pub(super) fn render_terminal(
             .push((panel, Rect::new(x, area.y, 3, 1)));
         x += 4;
     }
+    // The button shows how the shells would share the panel: columns, or one above the other.
     let split = if terminals.split { current } else { button };
-    frame.buffer_mut().set_string(x, area.y, " | ", split);
+    let glyph = app.icon(if terminals.stacked {
+        "fa-bars"
+    } else {
+        "fa-columns"
+    });
+    frame
+        .buffer_mut()
+        .set_string(x, area.y, format!(" {glyph} "), split);
     regions
         .terminal_split
         .push((panel, Rect::new(x, area.y, 3, 1)));
