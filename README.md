@@ -358,7 +358,8 @@ sozo --version
 | `Alt+G` / `Alt+H` (editor) | Who changed each line / the commits that changed the file |
 | `F3` / `Shift+F3` / `Shift+F6` (terminal) | Find in the history (`Enter` older, `Shift+Enter` newer) / clear it / two shells side by side |
 | `Ctrl`+click, right click on a tab (terminal) | Open the web address or the `file:line` a program printed (web addresses and files of the project only) / name the tab |
-| `+` / `-` / wheel, arrows, `0` (picture) | Zoom, move, fit again |
+| `+` / `-` / wheel, arrows, `0` (picture) | Zoom, move, fit again; once zoomed the wheel and `Shift`+wheel move it, as on a zoomed PDF page |
+| Click or drag on the right or bottom border (text) | Scroll bars: jump to that place in the rows or the columns |
 | `Ctrl+P`, `Ctrl+L`, `@` in `Ctrl+O` (PDF) | Find on every page, go to a page, the table of contents |
 | `C` / `A` (video), `W` / `0` / `P` (3D model) | Subtitles / sound track; wireframe / reset the view / play its animation |
 | Click a task box, a link or a note (Markdown) | Tick it; open the file at its heading; go to the note |

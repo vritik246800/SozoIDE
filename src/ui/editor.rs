@@ -1475,6 +1475,21 @@ fn render_file(
         );
         render_sideways_bar(frame, track, file.max_width, scroll_x, focused);
     }
+    // The rows' bar on the right border (TODO 5.2.3), as the columns' one at the bottom.
+    if file.display_rows() > height && area.height > 2 {
+        let track = Rect::new(area.right() - 1, area.y + 1, 1, height as u16);
+        let mut state = ScrollbarState::new(file.display_rows() + 1 - height)
+            .position(scroll)
+            .viewport_content_length(height);
+        let bar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+            .begin_symbol(None)
+            .end_symbol(None)
+            .track_symbol(Some("│"))
+            .thumb_symbol("┃")
+            .track_style(Style::default().fg(if focused { ACTIVE } else { BORDER }))
+            .thumb_style(Style::default().fg(if focused { ACTIVE } else { MUTED }));
+        frame.render_stateful_widget(bar, track, &mut state);
+    }
     if focused {
         let (cursor_row, cursor_column) = file.cursor_place();
         let column = cursor_column.checked_sub(scroll_x);

@@ -74,6 +74,51 @@ pub fn side_by_side(diff: &[String]) -> Vec<(Option<String>, Option<String>)> {
 }
 
 impl App {
+    /// A click or a drag on a scroll bar of the tab `index` drawn in `area` (TODO 5.2.3): the
+    /// right border scrolls the rows, the bottom one the columns, to the place clicked. False
+    /// anywhere else, or when that way has nothing to scroll.
+    pub(in crate::app) fn scroll_bar_at(
+        &mut self,
+        index: usize,
+        area: ratatui::layout::Rect,
+        point: (u16, u16),
+    ) -> bool {
+        let Some(file) = self
+            .open_files
+            .get_mut(index)
+            .filter(|file| file.shows_text())
+        else {
+            return false;
+        };
+        let gutter = file.lines.len().max(1).to_string().len() + 3;
+        let height = usize::from(area.height.saturating_sub(2));
+        let width = usize::from(area.width.saturating_sub(2)).saturating_sub(gutter);
+        // Where along a track of `length` cells the click is, as a scroll of `most`.
+        let place =
+            |at: usize, length: usize, most: usize| at * most / length.saturating_sub(1).max(1);
+        let rows = file.display_rows();
+        let (top, bottom) = (area.y.saturating_add(1), area.bottom().saturating_sub(1));
+        if point.0 + 1 == area.right() && point.1 >= top && point.1 < bottom && rows > height {
+            let at = usize::from(point.1 - top);
+            file.scroll = place(at, height, rows - height).min(usize::from(u16::MAX)) as u16;
+            file.follow_cursor = false;
+            return true;
+        }
+        let start = usize::from(area.x) + 1 + gutter;
+        let column = usize::from(point.0);
+        if point.1 + 1 == area.bottom()
+            && column >= start
+            && column < start + width
+            && file.max_width > width
+        {
+            let most = file.max_width + 1 - width;
+            file.scroll_x = place(column - start, width, most).min(usize::from(u16::MAX)) as u16;
+            file.follow_cursor = false;
+            return true;
+        }
+        false
+    }
+
     /// `L` in About: the licences of the crates, one per row (TODO 6.3.1).
     pub(super) fn open_licenses(&mut self) {
         let rows = LICENSES

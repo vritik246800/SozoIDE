@@ -337,9 +337,16 @@ impl Media {
 
     /// The wheel zooms a model and turns a video's volume up or down (Q52); false for the
     /// others.
-    pub fn wheel(&mut self, up: bool) -> bool {
+    pub fn wheel(&mut self, up: bool, sideways: bool) -> bool {
+        let step = if up { -1.0 } else { 1.0 };
         match &mut self.content {
             Content::Model(model) => model.zoom(up),
+            // A zoomed picture scrolls both ways (TODO 5.2.3); one that fits zooms in.
+            Content::Picture(_) if self.zoom > 1.0 => {
+                let arrow = if sideways { (step, 0.0) } else { (0.0, step) };
+                return self.picture_key(None, Some(arrow));
+            }
+            Content::Picture(_) if sideways => return false,
             Content::Picture(_) => return self.picture_key(Some(if up { '+' } else { '-' }), None),
             Content::Video(_) => {
                 return self.control(if up {
@@ -706,7 +713,7 @@ mod tests {
         let before = model.lines(20, 10).to_vec();
         assert!(model.handle_key(None, Some((1.0, 0.0))));
         assert!(model.handle_key(Some('+'), None));
-        assert!(model.wheel(true));
+        assert!(model.wheel(true, false));
         assert_ne!(model.lines(20, 10), before);
         let picture = directory.path().join("dot.png");
         RgbaImage::from_pixel(2, 2, Rgba([0, 255, 0, 255]))
@@ -715,7 +722,7 @@ mod tests {
         let mut picture = Media::open(&picture).unwrap();
         // A picture zooms now (TODO 5.1.5); a key it does not know changes nothing.
         assert!(!picture.handle_key(Some('x'), None));
-        assert!(picture.handle_key(Some('+'), None) && picture.wheel(true));
+        assert!(picture.handle_key(Some('+'), None) && picture.wheel(true, false));
         assert_eq!(picture.language(), "Image");
     }
 
@@ -760,7 +767,7 @@ mod tests {
             !media.handle_key(Some('-'), None) || media.zoom == 1.0,
             "never smaller than fit"
         );
-        assert!(media.wheel(true) && media.zoom > 1.0);
+        assert!(media.wheel(true, false) && media.zoom > 1.0);
 
         // An SVG is drawn; what it points to (a file, the network) is never read.
         let secret = directory.path().join("secret.png");

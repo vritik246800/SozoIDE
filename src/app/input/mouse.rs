@@ -414,6 +414,12 @@ impl App {
                         self.turning = Some(point);
                         return;
                     }
+                    // The scroll bars on the borders (TODO 5.2.3).
+                    if let Some(index) = self.active_tab
+                        && self.scroll_bar_at(index, area, point)
+                    {
+                        return;
+                    }
                     if let Some(file) = self
                         .active_tab
                         .and_then(|index| self.open_files.get_mut(index))
@@ -614,6 +620,14 @@ impl App {
                     };
                 }
             }
+            MouseEventKind::Drag(crossterm::event::MouseButton::Left)
+                if self.drag.is_none()
+                    && self.pane_under(point).zip(self.pane_at(point)).is_some_and(
+                        |(pane, index)| {
+                            let area = self.regions.pane_bodies[pane];
+                            self.scroll_bar_at(index, area, point)
+                        },
+                    ) => {}
             MouseEventKind::Drag(crossterm::event::MouseButton::Left) => self.drag_divider(point),
             MouseEventKind::Up(crossterm::event::MouseButton::Left) => {
                 if self.scrubbing {
@@ -744,9 +758,19 @@ impl App {
                 .current_mut()
                 .wheel(up, cell, KeyModifiers::NONE);
         } else if let Some(index) = self.pane_at(point) {
-            // The wheel zooms a model; pictures and videos do not scroll.
+            // The wheel zooms a model and a picture that fits, and scrolls a zoomed one.
             if let Some(media) = &mut self.open_files[index].media {
-                media.wheel(up);
+                media.wheel(up, sideways);
+                return;
+            }
+            // A zoomed page of a PDF drawn whole scrolls both ways too (TODO 5.2.3).
+            let step = if up { -1.0 } else { 1.0 };
+            let arrow = if sideways { (step, 0.0) } else { (0.0, step) };
+            let zoomed = self.open_files[index]
+                .pdf
+                .as_ref()
+                .is_some_and(|pdf| pdf.zoom > 1.0);
+            if zoomed && self.open_files[index].zoom_page(None, Some(arrow), &mut self.picker) {
                 return;
             }
             let file = &self.open_files[index];
