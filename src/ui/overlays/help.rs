@@ -152,6 +152,8 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
             title: "Editing",
             color: Color::Green,
             keys: vec![
+                bound(Action::EditMode),
+                (Fixed("Esc (editor)"), "Back to reading (VIEW)"),
                 (Fixed("Type or paste"), "Edit the file; it saves by itself"),
                 (
                     Fixed(if mac {
@@ -208,6 +210,19 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
                 ),
                 (Fixed("Shift+wheel"), "Scroll sideways (editor, Explorer)"),
                 (Fixed("Autosave"), "After 2 idle seconds or a focus change"),
+            ],
+        },
+        HelpSection {
+            title: "Diagrams",
+            color: Color::Cyan,
+            keys: vec![
+                (Fixed("Click a diagram"), "Look at it closely"),
+                (Fixed("Wheel / + / -"), "Zoom"),
+                (Fixed("Drag / arrows"), "Move it"),
+                (Fixed("F"), "Show all"),
+                (Fixed("0"), "Real size"),
+                (Fixed("Esc"), "Back to the document"),
+                (Fixed("Double click"), "Its code, or the drawing again"),
             ],
         },
         HelpSection {
@@ -947,7 +962,7 @@ mod tests {
                 .starts_with("│ Ctrl+Q"),
             "{line}"
         );
-        assert_eq!(places.len(), 69, "68 commands and Database twice");
+        assert_eq!(places.len(), 70, "69 commands and Database twice");
         // `/` narrows Help to the rows with the text (TODO 2.3.5); nothing matches, nothing.
         let mut narrowed = KeyEditor {
             filter: Some("redo".into()),

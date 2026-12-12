@@ -35,6 +35,7 @@ mod modal;
 mod motion;
 mod report;
 mod requests;
+mod resize;
 mod session;
 mod tasks;
 mod tools;
@@ -1323,17 +1324,6 @@ impl App {
 
     pub fn active_file(&self) -> Option<&OpenFile> {
         self.active_tab.and_then(|index| self.open_files.get(index))
-    }
-
-    pub fn resize_terminals(&mut self) {
-        if self.show_bottom_terminal && self.motion.bottom_terminal_stable() {
-            self.bottom_terminal
-                .resize(inner_size(self.regions.bottom_terminal));
-        }
-        if self.show_right_terminal && self.motion.right_terminal_stable() {
-            self.right_terminal
-                .resize(inner_size(self.regions.right_terminal));
-        }
     }
 }
 
