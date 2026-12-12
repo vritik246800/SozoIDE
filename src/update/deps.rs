@@ -65,6 +65,11 @@ fn system_install(
         command
     };
     match os {
+        // A system with no package for it here: by hand.
+        "macos" if package.brew.is_empty() => None,
+        "windows" if package.winget.is_empty() => None,
+        "linux" if has("apt-get") && package.apt.is_empty() => None,
+        "linux" if !has("apt-get") && package.dnf.is_empty() => None,
         "macos" if has("brew") => Some([words(&["brew", "install"]), words(package.brew)].concat()),
         "windows" if has("winget") => Some(words(&[
             "winget",
@@ -136,7 +141,7 @@ pub struct Component {
 /// managers this machine `has`.
 pub fn components(os: &str, has: impl Fn(&str) -> bool, sudo: &[&str]) -> Vec<Component> {
     let python = if os == "windows" { "python" } else { "python3" };
-    let system: [(&str, &str, &str, &[&str], Package); 11] = [
+    let system: [(&str, &str, &str, &[&str], Package); 15] = [
         (
             "Git",
             "Tool",
@@ -269,6 +274,56 @@ pub fn components(os: &str, has: impl Fn(&str) -> bool, sudo: &[&str]) -> Vec<Co
                 winget: "Kitware.CMake",
                 apt: &["cmake"],
                 dnf: &["cmake"],
+            },
+        ),
+        // Help's Tools tab (F51, Q111): PHP, Lean (elan brings `lean` and `lake`; no Linux
+        // package: by hand there), MySQL and PostgreSQL with their servers and clients.
+        (
+            "PHP",
+            "Runtime",
+            "php",
+            &["--version"],
+            Package {
+                brew: &["php"],
+                winget: "PHP.PHP.8.4",
+                apt: &["php-cli"],
+                dnf: &["php-cli"],
+            },
+        ),
+        (
+            "Lean",
+            "Toolchain",
+            "elan",
+            &["--version"],
+            Package {
+                brew: &["elan-init"],
+                winget: "Lean.Elan",
+                apt: &[],
+                dnf: &[],
+            },
+        ),
+        (
+            "MySQL",
+            "Database",
+            "mysql",
+            &["--version"],
+            Package {
+                brew: &["mysql"],
+                winget: "Oracle.MySQL",
+                apt: &["default-mysql-server", "default-mysql-client"],
+                dnf: &["mysql-server", "mysql"],
+            },
+        ),
+        (
+            "PostgreSQL",
+            "Database",
+            "psql",
+            &["--version"],
+            Package {
+                brew: &["postgresql@17"],
+                winget: "PostgreSQL.PostgreSQL.17",
+                apt: &["postgresql", "postgresql-client"],
+                dnf: &["postgresql-server", "postgresql"],
             },
         ),
     ];

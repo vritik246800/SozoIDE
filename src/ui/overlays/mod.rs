@@ -31,7 +31,9 @@ mod code;
 mod editing;
 mod help;
 mod search;
+mod settings;
 mod setup;
+mod tools;
 mod update;
 
 pub(super) use about::{render_about, render_tutorial, render_whats_new};
@@ -46,7 +48,9 @@ pub(super) use editing::{
 };
 pub(super) use help::render_help;
 pub(super) use search::render_search;
+use settings::render_settings;
 pub(super) use setup::{render_choice, render_confirm, render_setup};
+use tools::{render_dependencies, render_tools};
 pub(super) use update::render_update;
 
 /// The splash prints line by line, its bar sweeps while SozoIDE starts, and then the IDE is

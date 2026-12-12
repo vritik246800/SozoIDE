@@ -84,6 +84,14 @@ pub fn detect(root: &Path, os: &str) -> Vec<Project> {
         .collect()
 }
 
+/// The executable of a Lake package: named after its folder, as `lake new` makes it.
+fn name_of(folder: &Path) -> &str {
+    folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("main")
+}
+
 /// The project of `folder`, by the first manifest found, `.sozo.toml` first.
 fn project_in(folder: &Path, os: &str) -> Option<Project> {
     let has = |name: &str| folder.join(name).is_file();
@@ -144,6 +152,19 @@ fn project_in(folder: &Path, os: &str) -> Option<Project> {
             step(&[&["cargo", "build"]]),
             step(&[&["cargo", "clean"]]),
             step(&[&["cargo", "run"]]),
+        );
+    }
+    // Lean 4 (F51): a Lake package builds and runs its executable.
+    if let Some(manifest) = ["lakefile.lean", "lakefile.toml"]
+        .into_iter()
+        .find(|name| has(name))
+    {
+        return project(
+            "Lake",
+            manifest,
+            step(&[&["lake", "build"]]),
+            step(&[&["lake", "clean"]]),
+            step(&[&["lake", "exe", name_of(folder)]]),
         );
     }
     if has("go.mod") {
@@ -538,6 +559,16 @@ pub fn command(
         "rb" => format!("{} {}", need(&["ruby"])?, quote(file)),
         "php" => format!("{} {}", need(&["php"])?, quote(file)),
         "lua" => format!("{} {}", need(&["lua"])?, quote(file)),
+        // A file of a Lake package runs the package; a file alone, by `lean --run`.
+        "lean" => match project("lakefile.lean").or_else(|| project("lakefile.toml")) {
+            Some(folder) => format!(
+                "cd {}{and}{} exe {}",
+                quote(folder),
+                need(&["lake"])?,
+                quote(Path::new(name_of(folder)))
+            ),
+            None => format!("{} --run {}", need(&["lean"])?, quote(file)),
+        },
         "pl" => format!("{} {}", need(&["perl"])?, quote(file)),
         "r" => format!("{} {}", need(&["Rscript"])?, quote(file)),
         "swift" => format!("{} {}", need(&["swift"])?, quote(file)),
@@ -587,6 +618,54 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn lean_files_get_lake_serve_and_run_with_lake() {
+        assert_eq!(
+            crate::lsp::server_for(Path::new("Main.LEAN")),
+            Some(("lake", &["serve"][..], "lean4"))
+        );
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let scratch = root.join("scratch");
+        let all = |_: &str| true;
+        // A file alone: `lean --run`; inside a Lake package: the package's executable.
+        let alone = root.join("Hello.lean");
+        assert_eq!(
+            command(&alone, root, "linux", all, &scratch).unwrap(),
+            format!("lean --run '{}'", alone.display())
+        );
+        let package = root.join("my pkg");
+        std::fs::create_dir_all(package.join("Src")).unwrap();
+        std::fs::write(package.join("lakefile.toml"), "name = \"my pkg\"\n").unwrap();
+        let line = command(&package.join("Src/Main.lean"), root, "linux", all, &scratch).unwrap();
+        assert_eq!(
+            line,
+            format!("cd '{}' && lake exe 'my pkg'", package.display())
+        );
+        assert_eq!(
+            command(&alone, root, "linux", |_| false, &scratch).unwrap_err(),
+            "Install lean to run .lean files"
+        );
+        // The package as a project: build, clean and run by Lake.
+        let project = project_in(&package, "linux").unwrap();
+        assert_eq!(
+            (project.kind, project.source.as_str()),
+            ("Lake", "lakefile.toml")
+        );
+        let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        let steps = |step: &Option<Step>| step.as_ref().map(|step| step.commands.clone());
+        assert_eq!(steps(&project.build), Some(vec![words(&["lake", "build"])]));
+        assert_eq!(steps(&project.clean), Some(vec![words(&["lake", "clean"])]));
+        assert_eq!(
+            steps(&project.run),
+            Some(vec![words(&["lake", "exe", "my pkg"])])
+        );
+        assert_eq!(
+            task_line(&project, Task::Run, "linux", all).unwrap(),
+            format!("cd '{}' && lake exe 'my pkg'", package.display())
+        );
+    }
 
     /// What `sh` makes of `line`: one word per line of the output.
     #[cfg(unix)]

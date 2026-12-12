@@ -36,6 +36,7 @@ mod motion;
 mod requests;
 mod session;
 mod tasks;
+mod tools;
 mod tree;
 
 pub use archive::{ArchiveDialog, ArchiveStep};
@@ -62,6 +63,7 @@ pub(crate) use motion::AppMotion;
 #[cfg(test)]
 pub(crate) use motion::NOTICE_LIFE;
 pub use tasks::{Dependencies, HelpTab, Setup};
+pub use tools::{SettingsTab, ToolsTab};
 pub use tree::ExplorerAction;
 
 /// How often the open files and the Explorer are compared with the disk.
@@ -257,6 +259,8 @@ pub struct App {
     /// F33: Help's tab and the Dependencies tab.
     pub help_tab: tasks::HelpTab,
     pub dependencies: Option<tasks::Dependencies>,
+    /// Help's Settings and Tools tabs (F52, F51).
+    pub tabs: tools::HelpTabs,
     /// The last text copied here, for Ctrl+V when the system clipboard cannot be read.
     copied: Option<String>,
     /// The files and folders Copy or Cut (true) kept in the Explorer, for Paste.
@@ -435,6 +439,7 @@ impl App {
             task_running: false,
             help_tab: tasks::HelpTab::default(),
             dependencies: None,
+            tabs: tools::HelpTabs::default(),
             lsp: crate::lsp::Lsp::new(lsp_root, !cfg!(test)),
             // Debug builds keep no sessions: nothing to remember the answer in, so no question.
             trust: session::sessions_path().is_none().then_some(true),

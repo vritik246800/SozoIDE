@@ -1,4 +1,5 @@
-//! Help: the shortcuts by section, the user's own keys (F29) and the Dependencies tab (F33).
+//! Help: the shortcuts by section, the user's own keys (F29) and the tabs Settings (F52),
+//! Dependencies (F33) and Tools (F51), these drawn in `settings.rs` and `tools.rs`.
 
 use super::*;
 
@@ -621,12 +622,9 @@ pub(in crate::ui) fn render_help(frame: &mut Frame, app: &mut App, area: Rect) {
                 Constraint::Length(1),
             ])
             .areas(inner);
-            // Shortcuts and Dependencies, like the tabs of Source Control (F33).
+            // The four tabs, like the tabs of Source Control (F33).
             let mut x = bar.x + 1;
-            for (each, label) in [
-                (HelpTab::Shortcuts, " Shortcuts "),
-                (HelpTab::Dependencies, " Dependencies "),
-            ] {
+            for (each, label) in HelpTab::ALL.map(|tab| (tab, tab.label())) {
                 let style = if each == tab {
                     Style::default()
                         .fg(ACTIVE)
@@ -649,6 +647,24 @@ pub(in crate::ui) fn render_help(frame: &mut Frame, app: &mut App, area: Rect) {
                 body.width.saturating_sub(1),
                 body.height,
             );
+            let other = match tab {
+                HelpTab::Settings => {
+                    render_settings(frame, app.tabs.settings.as_ref(), body);
+                    " Up/Down: choose   Space/Enter: change   +/-: numbers   Esc: close"
+                }
+                HelpTab::Tools => {
+                    render_tools(frame, app.tabs.tools.as_ref(), body);
+                    " Space mark  A all  / filter  G S  I install  U update  D uninstall  R"
+                }
+                _ => "",
+            };
+            if !other.is_empty() {
+                frame.render_widget(
+                    Paragraph::new(other).style(Style::default().fg(MUTED)),
+                    hint,
+                );
+                return;
+            }
             if tab == HelpTab::Dependencies {
                 render_dependencies(frame, dependencies.as_ref(), body, &mut rows);
                 frame.render_widget(
@@ -732,11 +748,11 @@ pub(in crate::ui) fn render_help(frame: &mut Frame, app: &mut App, area: Rect) {
 
 /// The Dependencies tab as the dialog draws it: the summary, the rows (component, kind,
 /// installed, status and its colour, action) and the chosen one.
-struct DependencyTable {
-    summary: Line<'static>,
-    rows: Vec<[String; 4]>,
-    status: Vec<(String, Color)>,
-    selected: usize,
+pub(super) struct DependencyTable {
+    pub(super) summary: Line<'static>,
+    pub(super) rows: Vec<[String; 4]>,
+    pub(super) status: Vec<(String, Color)>,
+    pub(super) selected: usize,
 }
 
 fn dependency_table(
@@ -830,61 +846,6 @@ fn dependency_table(
         status,
         selected: dependencies.selected,
     }
-}
-
-/// The summary, the header and the rows of the Dependencies tab in `area`; where each row is.
-fn render_dependencies(
-    frame: &mut Frame,
-    table: Option<&DependencyTable>,
-    area: Rect,
-    places: &mut Vec<(usize, Rect)>,
-) {
-    let Some(table) = table else {
-        return;
-    };
-    let width = usize::from(area.width);
-    let cut = |text: &str, room: usize| {
-        let text = text
-            .chars()
-            .take(room.saturating_sub(1))
-            .collect::<String>();
-        format!("{text:<room$}")
-    };
-    let (name, kind, status, action) = (28, 16, 18, 8);
-    let installed = width.saturating_sub(name + kind + status + action);
-    let mut lines = vec![
-        table.summary.clone(),
-        Line::from(Span::styled(
-            format!(
-                "{}{}{}{}{}",
-                cut("Component", name),
-                cut("Kind", kind),
-                cut("Installed", installed),
-                cut("Status", status),
-                cut("Action", action)
-            ),
-            Style::default().fg(MUTED).add_modifier(Modifier::BOLD),
-        )),
-    ];
-    let room = usize::from(area.height).saturating_sub(lines.len());
-    let first = (table.selected + 1).saturating_sub(room);
-    for (index, row) in table.rows.iter().enumerate().skip(first).take(room) {
-        let (text, colour) = &table.status[index];
-        let mut line = Line::from(vec![
-            Span::styled(cut(&row[0], name), Style::default().fg(TEXT)),
-            Span::styled(cut(&row[1], kind), Style::default().fg(MUTED)),
-            Span::styled(cut(&row[2], installed), Style::default().fg(TEXT)),
-            Span::styled(cut(text, status), Style::default().fg(*colour)),
-            Span::styled(cut(&row[3], action), Style::default().fg(ACTIVE)),
-        ]);
-        if index == table.selected {
-            line = line.style(Style::default().add_modifier(Modifier::REVERSED));
-        }
-        let y = area.y + lines.len() as u16;
-        places.push((index, Rect::new(area.x, y, area.width, 1)));
-        lines.push(line);
-    }
-    frame.render_widget(Paragraph::new(lines), area);
 }
 
 fn os_name(os: &str) -> &'static str {

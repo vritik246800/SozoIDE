@@ -199,20 +199,20 @@ impl App {
     pub(in crate::app) fn handle_overlay_key(&mut self, key: KeyEvent) {
         // Help's tabs: Left and Right, then the keys of the tab (F33).
         if self.overlay == Overlay::Help {
-            match key.code {
-                KeyCode::Left if self.help_tab == HelpTab::Dependencies => {
-                    self.help_tab = HelpTab::Shortcuts;
-                    return;
-                }
-                KeyCode::Right if self.help_tab == HelpTab::Shortcuts => {
-                    return self.open_dependencies();
-                }
-                _ => {}
+            let typing = self.tabs.tools.as_ref().is_some_and(|tab| tab.filtering)
+                || self
+                    .tabs
+                    .settings
+                    .as_ref()
+                    .is_some_and(|tab| tab.editing.is_some());
+            if let (KeyCode::Left | KeyCode::Right, false) = (key.code, typing) {
+                return self.open_help_tab(self.help_tab.step(key.code == KeyCode::Right));
             }
-            let handled = if self.help_tab == HelpTab::Dependencies {
-                self.handle_dependencies_key(key)
-            } else {
-                self.handle_shortcut_key(key)
+            let handled = match self.help_tab {
+                HelpTab::Dependencies => self.handle_dependencies_key(key),
+                HelpTab::Tools => self.handle_tools_key(key),
+                HelpTab::Settings => self.handle_settings_key(key),
+                HelpTab::Shortcuts => self.handle_shortcut_key(key),
             };
             if handled {
                 return;
@@ -319,12 +319,22 @@ impl App {
         }
         self.reset_key_editor(overlay);
         self.overlay = overlay;
-        // The Dependencies tab checks again after an installation (F33).
-        if overlay == Overlay::Help && self.help_tab == HelpTab::Dependencies {
-            self.open_dependencies();
+        // The Dependencies and Tools tabs check again after an installation (F33, F51).
+        if overlay == Overlay::Help {
+            self.open_help_tab(self.help_tab);
         }
         self.overlay_scroll = 0;
         self.motion.open_overlay(now);
+    }
+
+    /// Help on `tab`, with what that tab needs (a check of the machine, the settings file).
+    pub(in crate::app) fn open_help_tab(&mut self, tab: HelpTab) {
+        match tab {
+            HelpTab::Shortcuts => self.help_tab = tab,
+            HelpTab::Settings => self.open_settings(),
+            HelpTab::Dependencies => self.open_dependencies(),
+            HelpTab::Tools => self.open_tools(),
+        }
     }
 
     pub(in crate::app) fn close_overlay(&mut self) {

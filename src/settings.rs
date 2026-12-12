@@ -4,7 +4,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{OnceLock, PoisonError, RwLock},
     time::Duration,
 };
 
@@ -141,12 +141,25 @@ pub fn load(path: &Path, variable: impl Fn(&str) -> bool) -> (Settings, Option<S
     (settings.clamped().with_environment(variable), warning)
 }
 
-static SETTINGS: OnceLock<(Settings, Option<String>)> = OnceLock::new();
+static SETTINGS: OnceLock<(RwLock<Settings>, Option<String>)> = OnceLock::new();
 
-/// The settings of this run, read once. Debug builds (tests, `cargo run`) neither read nor write
-/// the file, like `keys.toml` and the sessions: the defaults and the `SOZO_*` variables.
-pub fn get() -> &'static Settings {
-    &loaded().0
+fn variable(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
+
+/// The settings of this run, read once and changed by Help's Settings tab (F52). Debug builds
+/// (tests, `cargo run`) neither read nor write the file, like `keys.toml` and the sessions:
+/// the defaults and the `SOZO_*` variables.
+pub fn get() -> Settings {
+    #[cfg(test)]
+    if let Some(settings) = THIS_TEST.with(|own| own.borrow().clone()) {
+        return settings;
+    }
+    loaded()
+        .0
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 /// What to say about the settings file at startup, if anything.
@@ -154,14 +167,95 @@ pub fn warning() -> Option<&'static str> {
     loaded().1.as_deref()
 }
 
-fn loaded() -> &'static (Settings, Option<String>) {
+/// The file's settings in use from now on, within range and with the `SOZO_*` on top.
+pub fn apply(settings: &Settings) {
+    let settings = settings.clone().clamped().with_environment(variable);
+    // Tests run side by side: each one changes only its own.
+    #[cfg(test)]
+    THIS_TEST.with(|own| *own.borrow_mut() = Some(settings));
+    #[cfg(not(test))]
+    {
+        *loaded().0.write().unwrap_or_else(PoisonError::into_inner) = settings;
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static THIS_TEST: std::cell::RefCell<Option<Settings>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The file this build reads and writes: none in debug builds and tests.
+pub fn file() -> Option<PathBuf> {
+    path().filter(|_| !cfg!(test) && !cfg!(debug_assertions))
+}
+
+fn loaded() -> &'static (RwLock<Settings>, Option<String>) {
     SETTINGS.get_or_init(|| {
-        let variable = |name: &str| std::env::var_os(name).is_some();
-        match path() {
-            Some(path) if !cfg!(test) && !cfg!(debug_assertions) => load(&path, variable),
-            _ => (Settings::default().with_environment(variable), None),
-        }
+        let (settings, warning) = match file() {
+            Some(path) => load(&path, variable),
+            None => (Settings::default().with_environment(variable), None),
+        };
+        (RwLock::new(settings), warning)
     })
+}
+
+/// What the file says, without the variables of the environment: what the Settings tab
+/// shows and writes (a `SOZO_*` never ends up in the file).
+pub fn in_file(path: Option<&Path>) -> Settings {
+    path.map_or_else(Settings::default, |path| {
+        crate::storage::read::<Settings>(path).clamped()
+    })
+}
+
+/// Every setting by its name in the file and its value, generically: a setting added to
+/// `Settings` shows up with no more code.
+pub fn entries(settings: &Settings) -> Vec<(String, toml::Value)> {
+    toml::Value::try_from(settings)
+        .ok()
+        .and_then(|value| value.as_table().cloned())
+        .map(|table| table.into_iter().collect())
+        .unwrap_or_default()
+}
+
+/// `settings` with `key` set to `value`, or why not (unknown name, wrong type); within range.
+pub fn changed(settings: &Settings, key: &str, value: toml::Value) -> Result<Settings, String> {
+    let mut table = toml::Value::try_from(settings)
+        .ok()
+        .and_then(|value| value.as_table().cloned())
+        .unwrap_or_default();
+    let Some(old) = table.get(key) else {
+        return Err(format!("There is no setting {key:?}"));
+    };
+    if old.type_str() != value.type_str() {
+        return Err(format!("{key} takes a {}", old.type_str()));
+    }
+    table.insert(key.to_owned(), value);
+    toml::Value::Table(table)
+        .try_into::<Settings>()
+        .map(Settings::clamped)
+        .map_err(|error| format!("{key}: {error}"))
+}
+
+/// Written whole or not at all, closed to other users (`storage::write`).
+pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
+    let text = toml::to_string(settings).map_err(std::io::Error::other)?;
+    crate::storage::write(
+        path,
+        &format!(
+            "# SozoIDE settings, also changed in Help > Settings. Delete a line to go back to its default.\n{text}"
+        ),
+    )
+}
+
+/// The variable of the environment that decides `key` while it is set, if one does.
+pub fn forced(key: &str) -> Option<&'static str> {
+    let name = match key {
+        "check_updates" => "SOZO_NO_UPDATE_CHECK",
+        "telemetry" => "SOZO_NO_TELEMETRY",
+        "reduced_motion" => "SOZO_REDUCED_MOTION",
+        _ => return None,
+    };
+    variable(name).then_some(name)
 }
 
 #[cfg(test)]
@@ -204,6 +298,57 @@ mod tests {
             settings.wrap && settings.insert_spaces,
             "missing keys keep their default"
         );
+    }
+
+    #[test]
+    fn settings_are_listed_changed_by_name_and_written_without_the_environment() {
+        let defaults = Settings::default();
+        let names: Vec<String> = entries(&defaults)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        for name in [
+            "wrap",
+            "wrap_markdown",
+            "autosave_seconds",
+            "update_channel",
+            "telemetry",
+        ] {
+            assert!(names.contains(&name.to_owned()), "{name}");
+        }
+        let wrapped = changed(&defaults, "wrap", toml::Value::Boolean(true)).unwrap();
+        assert!(wrapped.wrap);
+        // Within range, of its own type, and only names that exist.
+        let long = changed(&defaults, "tab_width", toml::Value::Integer(1_000)).unwrap();
+        assert_eq!(long.tab_width, 16);
+        assert!(changed(&defaults, "tab_width", toml::Value::Integer(-3)).is_err());
+        assert!(changed(&defaults, "wrap", toml::Value::String("yes".into())).is_err());
+        assert!(changed(&defaults, "nothing", toml::Value::Boolean(true)).is_err());
+        assert!(changed(&defaults, "../wrap\u{0}", toml::Value::Boolean(true)).is_err());
+        let channel = changed(
+            &defaults,
+            "update_channel",
+            toml::Value::String("evil".into()),
+        );
+        assert_eq!(channel.unwrap().update_channel, "stable");
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.toml");
+        save(&path, &wrapped).unwrap();
+        assert!(in_file(Some(&path)).wrap);
+        assert_eq!(in_file(None), Settings::default());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0);
+        }
+        // Applied at once for everything that reads the settings.
+        apply(&wrapped);
+        assert!(get().wrap);
+        apply(&defaults);
+        assert!(!get().wrap);
+        assert_eq!(forced("wrap"), None);
     }
 
     #[test]

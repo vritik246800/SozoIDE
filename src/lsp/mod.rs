@@ -21,7 +21,7 @@ pub use actions::{CodeAction, FileEdit, Symbol, apply_edits, incremental_change,
 use client::{Client, Pending};
 
 /// The servers SozoIDE talks to: name (the command), languages by extension and arguments.
-const SERVERS: [(&str, &[&str], &[&str]); 11] = [
+const SERVERS: [(&str, &[&str], &[&str]); 12] = [
     ("rust-analyzer", &["rs"], &[]),
     (
         "clangd",
@@ -40,6 +40,8 @@ const SERVERS: [(&str, &[&str], &[&str]); 11] = [
     ("yaml-language-server", &["yaml", "yml"], &["--stdio"]),
     ("intelephense", &["php"], &["--stdio"]),
     ("lua-language-server", &["lua"], &[]),
+    // Lean 4's server is `lake serve`, from the toolchain elan installs (F51).
+    ("lake", &["lean"], &["serve"]),
     // `vscode-langservers-extracted` brings one command per language; HTML stands for them.
     (
         "vscode-html-language-server",
@@ -80,6 +82,7 @@ pub fn server_for(path: &Path) -> Option<(&'static str, &'static [&'static str],
         "yaml" | "yml" => "yaml",
         "php" => "php",
         "lua" => "lua",
+        "lean" => "lean4",
         "html" | "htm" => "html",
         "css" => "css",
         "scss" => "scss",

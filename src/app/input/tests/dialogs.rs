@@ -167,7 +167,22 @@ fn dependencies_check_on_opening_and_install_only_after_enter() {
     let mut app = test_app();
     press(&mut app, KeyCode::F(1), KeyModifiers::NONE);
     press(&mut app, KeyCode::Right, KeyModifiers::NONE);
+    assert_eq!(
+        app.help_tab,
+        HelpTab::Settings,
+        "Shortcuts, Settings, Dependencies, Tools"
+    );
+    press(&mut app, KeyCode::Right, KeyModifiers::NONE);
     assert_eq!(app.help_tab, HelpTab::Dependencies);
+    let programs: Vec<&str> = app
+        .dependencies
+        .as_ref()
+        .unwrap()
+        .components
+        .iter()
+        .map(|component| component.program)
+        .collect();
+    assert_eq!(programs, ["git", "curl", "ffmpeg"], "only SozoIDE's own");
     assert!(
         app.dependencies.as_ref().unwrap().found.is_none(),
         "checking"
@@ -238,7 +253,14 @@ fn dependencies_check_on_opening_and_install_only_after_enter() {
         "checking again"
     );
     press(&mut app, KeyCode::Left, KeyModifiers::NONE);
-    assert_eq!(app.help_tab, HelpTab::Shortcuts);
+    assert_eq!(app.help_tab, HelpTab::Settings);
+    press(&mut app, KeyCode::Left, KeyModifiers::NONE);
+    press(&mut app, KeyCode::Left, KeyModifiers::NONE);
+    assert_eq!(
+        app.help_tab,
+        HelpTab::Shortcuts,
+        "no further than the first"
+    );
 }
 
 #[test]

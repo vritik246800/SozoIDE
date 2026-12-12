@@ -22,8 +22,10 @@ use sha2::{Digest, Sha256};
 
 pub mod deps;
 mod install;
+pub mod installed;
 mod notes;
 mod staging;
+pub mod tools;
 
 use install::Package;
 pub use install::{confirm_started, install_and_restart};

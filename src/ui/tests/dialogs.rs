@@ -496,7 +496,11 @@ fn help_shows_the_dependencies_tab_with_its_table_and_summary() {
     }
     assert!(!text.contains("Reset shortcuts"), "the other tab's row");
     assert_eq!(app.regions.dependency_rows.len(), 2);
-    assert_eq!(app.regions.help_tabs.len(), 2);
+    assert_eq!(
+        app.regions.help_tabs.len(),
+        4,
+        "Shortcuts, Settings, Dependencies, Tools"
+    );
     // What the package manager says (TODO 6.2.2): a newer version, or the latest.
     app.dependencies.as_mut().unwrap().outdated = vec![None, Some(true)];
     terminal.draw(|frame| draw(frame, &mut app)).unwrap();
@@ -763,4 +767,86 @@ fn the_tutorial_teaches_i_to_edit() {
     for expected in ["Press I", "to edit", "Esc", "VIEW", "EDIT"] {
         assert!(text.contains(expected), "{expected}\n{text}");
     }
+}
+
+/// Help's Tools tab (F51): the filter, groups, marks, states and parts, legible at 80×24 and
+/// 60×20.
+#[test]
+fn the_tools_tab_draws_groups_marks_and_filter_at_80x24() {
+    use crate::update::deps::{Found, components};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    for _ in 0..3 {
+        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    }
+    assert_eq!(app.help_tab, crate::app::HelpTab::Tools);
+    let table = components("macos", |tool| tool == "brew", &[]);
+    let tab = crate::app::ToolsTab::new(&table, None);
+    let found = tab
+        .parts()
+        .iter()
+        .map(|part| {
+            if part.program == "rustc" {
+                Found::Installed(None)
+            } else {
+                Found::Missing
+            }
+        })
+        .collect();
+    let mut tab = tab.checked(found);
+    tab.marked[0] = true;
+    app.tabs.tools = Some(tab);
+    settle(&mut app);
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        for text in [" Tools ", " Settings ", "/ to filter", "Group: All"] {
+            assert!(screen.contains(text), "{text}\n{screen}");
+        }
+        assert!(screen.contains("[x] Rust"), "{screen}");
+        assert!(screen.contains("Missing"), "{screen}");
+    }
+    let screen = frame(&mut app, 120, 30);
+    assert!(
+        screen.contains("Languages") && screen.contains("rust-analyzer (missing)"),
+        "{screen}"
+    );
+    app.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+    let screen = frame(&mut app, 120, 30);
+    assert!(
+        screen.contains("Group: Databases") && screen.contains("MySQL"),
+        "{screen}"
+    );
+    assert!(!screen.contains("[x] Rust"), "{screen}");
+}
+
+/// Help's Settings tab (F52): every setting with its value.
+#[test]
+fn the_settings_tab_draws_every_setting_with_its_value() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(app.help_tab, crate::app::HelpTab::Settings);
+    settle(&mut app);
+    let screen = frame(&mut app, 120, 40);
+    for (name, value) in [
+        ("autosave_seconds", "2"),
+        ("wrap ", "false"),
+        ("wrap_markdown", "true"),
+        ("update_channel", "stable"),
+        ("terminal_scrollback", "10000"),
+    ] {
+        let line = screen
+            .lines()
+            .find(|line| line.contains(name))
+            .unwrap_or_else(|| panic!("{name}\n{screen}"));
+        assert!(line.contains(value), "{line}");
+    }
+    assert!(screen.contains("Space/Enter: change"), "{screen}");
+    let small = frame(&mut app, 60, 20);
+    assert!(small.contains("autosave_seconds"), "{small}");
 }

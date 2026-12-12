@@ -18,6 +18,8 @@ impl Drop for ChildGuard {
 /// SozoIDE in a real terminal of 150 by 42, opened on `project`, past its splash.
 struct Session {
     child: ChildGuard,
+    /// The home of the run, gone with the session.
+    _home: tempfile::TempDir,
     output: Arc<Mutex<Vec<u8>>>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
 }
@@ -37,10 +39,13 @@ impl Session {
         let mut command = CommandBuilder::new(binary);
         command.cwd(project);
         command.arg(".");
-        // A release build writes its settings: never in the ones of whoever runs the tests.
+        // A release build writes its settings: never in the ones of whoever runs the tests. A
+        // home of its own, beside the project: what tools put in the home (a language server's
+        // `~/.rustup`) never shows up in the Explorer under the clicks (E95).
+        let home = tempfile::tempdir().unwrap();
         if cfg!(unix) {
-            command.env("HOME", project);
-            command.env("XDG_CONFIG_HOME", project);
+            command.env("HOME", home.path());
+            command.env("XDG_CONFIG_HOME", home.path());
         }
         let child = pair.slave.spawn_command(command).unwrap();
         drop(pair.slave);
@@ -75,6 +80,7 @@ impl Session {
         });
         let session = Self {
             child,
+            _home: home,
             output,
             writer,
         };

@@ -179,10 +179,7 @@ impl App {
                         .find(|(_, area)| contains(*area, point))
                         .copied()
                     {
-                        match tab {
-                            HelpTab::Shortcuts => self.help_tab = tab,
-                            HelpTab::Dependencies => self.open_dependencies(),
-                        }
+                        self.open_help_tab(tab);
                         return;
                     }
                     if self.help_tab == HelpTab::Dependencies {

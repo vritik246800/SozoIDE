@@ -85,7 +85,7 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 - **One binary, three systems.** `sozo` runs the same on Windows, macOS and Linux, on x86_64 and ARM64, and installs with a native installer.
 - **Fast while you type.** Highlighting is redone only from the line you changed (at most a few tens of milliseconds a key on long files), a frame draws in under a millisecond, and language servers, Git, builds and videos run in their own processes or threads: the editor never waits for them.
 - **Your terminal's look.** SozoIDE has no colours of its own: it draws with the 16 ANSI colours of your terminal theme and shows every shortcut the way your system types it.
-- **Nothing to hunt for.** Help's Dependencies tab lists every tool it and your projects use (`git`, `ffmpeg`, Rust, Node.js, Python, Java, Go, Docker, CMake, the language servers and debuggers) with its version, and installs or updates one with your package manager when you press `Enter`; its row changes by itself once it is done, and a language server installed there starts at once. Nothing is installed without asking.
+- **Nothing to hunt for.** Help's Dependencies tab lists what SozoIDE itself runs (`git`, `curl`, `ffmpeg`) and installs or updates one with your package manager when you press `Enter`. The Tools tab has the rest in groups — each language with its runtime, language server and debugger together (Rust, Python, Go, Java, JavaScript/TypeScript, C/C++, Lua, PHP and Lean), MySQL and PostgreSQL, and tmux, Docker, CMake and other servers: filter them (`/`, `G` for the group, `S` for the state), mark several with `Space` and install (`I`), update (`U`) or uninstall (`D`) them in one command per package manager, after you see it and press `Enter`. Uninstall only offers what SozoIDE installed itself (kept in `installed.toml`). The Settings tab shows every setting of `settings.toml` and changes it at once, line wrap included. Nothing is installed without asking.
 - **Tested where it runs.** More than 300 tests run on Windows, macOS and Linux on every pull request, with end-to-end ones that drive the real binary through a real PTY; every installer is built natively on its own system and architecture, installed there the way a user would, and only then released.
 - **Live.** What you do elsewhere shows at once: the open Source Control follows commits and changes made in a terminal, the Database reads its tables again after `CREATE`, `ALTER` or `DROP`, and the Explorer, the open tabs and the Git marks follow the disk.
 
@@ -310,7 +310,7 @@ sozo --version
 | `Shift+F11`, `Ctrl+F10`, `F8` | Step out, run to the cursor, pause |
 | `Shift+F9`, `Ctrl+Shift+W`, `Ctrl+Shift+E` | A breakpoint with a condition, a count or a message; watch an expression; evaluate one at the pause |
 | `Ctrl+Enter` or `F5` | Run the SQL query |
-| `F1` | Help with every command; `Left` / `Right` switch to the Dependencies tab and back |
+| `F1` | Help with every command; `Left` / `Right` switch between its tabs: Shortcuts, Settings, Dependencies and Tools |
 | `Up`/`Down`, `Enter`, `R`, `T` (Dependencies) | Choose a tool; show its install or update command, then `Enter` runs it; check again; tmux on or off (macOS, Linux) |
 | Drag a panel's title or a corner of its border | A box shows where it lands: to a side of a panel to share its place, to its centre to swap them, or to the window's edge; the editor moves from the free part of its tab bar |
 | Drag a divider, or a side or bottom border | Resize the panels on either side |
@@ -403,6 +403,7 @@ What it remembers lives in its settings folder: `~/Library/Application Support/S
 | File | Holds |
 | --- | --- |
 | `settings.toml` | Written with the defaults the first time: `autosave_seconds` (0 turns it off), `tab_width`, `insert_spaces`, `wrap`, `wrap_markdown`, `modal_editing` (the editor opens to read; `I` edits), `reduced_motion`, `check_updates`, `telemetry`, `format_on_save`, `query_timeout_seconds` (a Database query stops after it; 0 lets it run), `terminal_scrollback`, `high_contrast` (attributes only, like `NO_COLOR=1`); the `SOZO_*` variables still win, and a broken file is kept aside as `settings.toml.broken` |
+| `installed.toml` | What SozoIDE installed from Help's Tools tab (name, package manager, day), so that it only ever offers to uninstall that; only names, never a command |
 | `keys.toml` | Only the shortcuts you changed |
 | `sessions.toml` | For each folder: open folders and tabs, cursors, panels and their layout |
 | `connections.toml` | Database connections, without their passwords |
