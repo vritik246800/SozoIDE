@@ -1,5 +1,6 @@
 mod animation;
 mod app;
+mod archive;
 mod branding;
 #[cfg(test)]
 mod budgets;

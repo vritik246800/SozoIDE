@@ -9,6 +9,7 @@ expression: screen
 │ │ New Folder               ││
 │ │ Cut                      ││
 │ │ Copy                     ││
+│ │ Compress…                ││
 │ │ Duplicate                ││
 │ │ Rename                   ││
 │ │ Delete                   ││
@@ -17,7 +18,6 @@ expression: screen
 │ │ Reveal in File Manager   ││
 │ │ Properties               ││
 │ ╰──────────────────────────╯│
-│                            ││
 │                            ││
 │                            ││
 │                            ││

@@ -19,6 +19,11 @@ crossterm = "0.29"
 devicons = "0.6.13"
 directories = "6.0"
 gltf = "1.4"
+# Archives in the Explorer (F50, Q109): zip only stored and deflate, in pure Rust (zlib-rs, as
+# flate2 already builds); tar and .tar.gz by tar with the same flate2.
+flate2 = "=1.1.10"
+tar = { version = "=0.4.46", default-features = false }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 hayro = "0.8.0"
 pdf-extract = "0.12.1"
 glam = "0.34"

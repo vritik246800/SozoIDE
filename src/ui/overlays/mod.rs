@@ -26,6 +26,7 @@ use super::{
 };
 
 mod about;
+mod archive;
 mod code;
 mod editing;
 mod help;
@@ -34,6 +35,7 @@ mod setup;
 mod update;
 
 pub(super) use about::{render_about, render_tutorial, render_whats_new};
+pub(super) use archive::render_archive;
 pub(super) use code::{
     render_actions, render_debug_confirm, render_debug_input, render_edit_preview, render_rename,
     render_signature,

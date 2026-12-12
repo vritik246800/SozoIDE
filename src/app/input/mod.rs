@@ -79,6 +79,9 @@ impl App {
             self.handle_menu_key(key.code);
             return;
         }
+        if self.archive.is_some() {
+            return self.handle_archive_key(key);
+        }
         // The dialogs of TODO 2.1–2.2: a replace waiting for Enter, a file changed on disk,
         // Go to line, and the file finder or the palette.
         if self.replace_plan.is_some() {

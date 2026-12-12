@@ -396,8 +396,8 @@ fn help_shows_its_sections_in_boxes_and_scrolls_when_short() {
         "Click a commit",
         "Remove the builder row",
         "Undo the last edit",
-        "New, duplicate, rename,",
-        "copy path,",
+        "New, rename, delete,",
+        "compress, copy path",
         "Turn the model",
         "Run the file or its project",
         "Suggestions (language server)",
@@ -408,7 +408,7 @@ fn help_shows_its_sections_in_boxes_and_scrolls_when_short() {
         "Volume down / up",
         "Leave full screen, close",
         "Select in a page of text",
-        "Cut, copy, paste (Explorer)",
+        "Cut, copy, paste the marked",
         "Cut, copy, paste the text",
     ] {
         assert!(text.contains(keys), "{keys}");

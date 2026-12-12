@@ -36,7 +36,13 @@ fn to_trash(path: &Path) -> anyhow::Result<()> {
 
 #[cfg(test)]
 pub(crate) fn test_trash() -> PathBuf {
-    std::env::temp_dir().join(format!("sozo-test-trash-{}", std::process::id()))
+    // One per test (each runs on its own thread): two tests that trash an `a.txt` at once
+    // never bring back each other's (E91).
+    std::env::temp_dir().join(format!(
+        "sozo-test-trash-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ))
 }
 
 #[cfg(test)]

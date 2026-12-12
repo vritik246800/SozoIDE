@@ -17,6 +17,7 @@ use crate::{
     update::{Notes, UpdateState, Updater, Welcome, deps, notes_since},
 };
 
+mod archive;
 mod arrange;
 mod blame;
 mod code;
@@ -37,6 +38,7 @@ mod session;
 mod tasks;
 mod tree;
 
+pub use archive::{ArchiveDialog, ArchiveStep};
 pub use code::{ActionMenu, EditPreview, RenameBox};
 pub use debugging::{DebugConfirm, DebugInput, DebugInputKind, DebugTarget};
 #[cfg(test)]
@@ -184,6 +186,8 @@ pub struct App {
     pub name_prompt: Option<NamePrompt>,
     /// The Properties dialog of an Explorer entry (F30).
     pub properties: Option<PropertiesDialog>,
+    /// Extracting or compressing from the Explorer's menu (F50).
+    pub archive: Option<ArchiveDialog>,
     pub splash_visible: bool,
     pub motion: AppMotion,
     pub updater: Updater,
@@ -253,8 +257,8 @@ pub struct App {
     pub dependencies: Option<tasks::Dependencies>,
     /// The last text copied here, for Ctrl+V when the system clipboard cannot be read.
     copied: Option<String>,
-    /// The file or folder Copy or Cut (true) kept in the Explorer, for Paste.
-    pub file_clipboard: Option<(PathBuf, bool)>,
+    /// The files and folders Copy or Cut (true) kept in the Explorer, for Paste.
+    pub file_clipboard: Option<(Vec<PathBuf>, bool)>,
     /// When the open files and the folders on screen were last compared with the disk, and the
     /// modification times of those folders.
     watched: Instant,
@@ -410,6 +414,7 @@ impl App {
             entry_menu: None,
             name_prompt: None,
             properties: None,
+            archive: None,
             splash_visible: splash,
             motion: AppMotion::new(now, splash),
             updater,
@@ -570,6 +575,7 @@ impl App {
             self.save_session();
         }
         self.tick_properties();
+        self.tick_archive();
         self.tick_entries();
         match self.git_changes_reader.as_ref().map(Receiver::try_recv) {
             Some(Ok(changes)) => {

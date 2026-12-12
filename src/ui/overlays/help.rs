@@ -113,9 +113,12 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
                 (Fixed("Enter"), "Open a file or a folder"),
                 (
                     Fixed("Right-click"),
-                    "New, duplicate, rename, delete, copy path, reveal (Explorer)",
+                    "New, rename, delete, extract, compress, copy path (Explorer)",
                 ),
-                (Fixed("Ctrl+X/C/V"), "Cut, copy, paste (Explorer)"),
+                (
+                    Fixed("Ctrl+X/C/V"),
+                    "Cut, copy, paste the marked (Explorer)",
+                ),
                 (Fixed("Left / Right"), "Close or open a folder (Explorer)"),
                 (
                     Fixed("F2, N"),

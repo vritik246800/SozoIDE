@@ -244,6 +244,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     render_entry_menu(frame, app, area);
     render_name_prompt(frame, app, area);
     render_properties(frame, app, area);
+    overlays::render_archive(frame, app, area);
     match app.overlay {
         Overlay::Setup => overlays::render_setup(frame, app, area),
         Overlay::Help => render_help(frame, app, area),

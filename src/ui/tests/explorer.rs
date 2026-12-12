@@ -33,13 +33,14 @@ fn the_explorer_menu_opens_at_the_mouse_and_the_prompt_shows_the_icon_of_the_nam
             ("New Folder", 3),
             ("Cut", 4),
             ("Copy", 5),
-            ("Duplicate", 6),
-            ("Rename", 7),
-            ("Delete", 8),
-            ("Copy Path", 9),
-            ("Copy Relative Path", 10),
-            ("Reveal in File Manager", 11),
-            ("Properties", 12)
+            ("Compress\u{2026}", 6),
+            ("Duplicate", 7),
+            ("Rename", 8),
+            ("Delete", 9),
+            ("Copy Path", 10),
+            ("Copy Relative Path", 11),
+            ("Reveal in File Manager", 12),
+            ("Properties", 13)
         ]
     );
     assert!(buffer_text(&terminal).contains(" New Folder"));
@@ -285,4 +286,54 @@ fn the_explorer_and_its_menu_look_as_reviewed() {
         .collect::<Vec<_>>()
         .join("\n");
     insta::assert_snapshot!(screen);
+}
+
+/// «Compress…» (F50): the list with «Whole project» and the tree, then the folder and the
+/// name, legible at 80×24 and at 60×20; and the question before extracting.
+#[test]
+fn the_compress_dialog_lists_and_chooses_a_folder_at_80x24() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    std::fs::create_dir(root.join("src")).unwrap();
+    std::fs::write(root.join("src/main.rs"), "").unwrap();
+    std::fs::write(root.join("pack.tar.gz"), "").unwrap();
+    let mut app = App::new(root.to_path_buf()).unwrap();
+    app.show_explorer = true;
+    settle(&mut app);
+    app.open_entry_menu(None, (1, 1));
+    app.choose_entry_action(crate::app::EntryAction::Compress);
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        assert!(screen.contains("Compress: choose"), "{screen}");
+        assert!(screen.contains("[x] Whole project"), "{screen}");
+        assert!(
+            screen.contains("[ ] ") && screen.contains("main.rs"),
+            "{screen}"
+        );
+        assert!(screen.contains("Space marks"), "{screen}");
+    }
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        assert!(screen.contains("Save to"), "{screen}");
+        assert!(screen.contains(". (save here)"), "{screen}");
+        let project = root.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(screen.contains(&format!("Name: {project}.zip")), "{screen}");
+    }
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(app.archive.is_none());
+
+    let row = app
+        .entries
+        .iter()
+        .position(|entry| entry.path == root.join("pack.tar.gz"))
+        .unwrap();
+    app.open_entry_menu(Some(row), (1, 1));
+    app.choose_entry_action(crate::app::EntryAction::ExtractFolder);
+    let screen = frame(&mut app, 80, 24);
+    assert!(screen.contains("Extract pack.tar.gz"), "{screen}");
+    assert!(screen.contains("into    pack/"), "{screen}");
+    assert!(screen.contains("Enter extracts"), "{screen}");
 }

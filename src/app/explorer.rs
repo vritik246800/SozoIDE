@@ -71,6 +71,10 @@ pub enum EntryAction {
     Trust,
     /// The editor's questions to the language server (F31).
     Code(crate::lsp::Goal),
+    /// Archives (F50): beside it, into a folder of its own, and a new `.zip`.
+    ExtractHere,
+    ExtractFolder,
+    Compress,
 }
 
 impl EntryAction {
@@ -100,6 +104,9 @@ impl EntryAction {
             Self::MoveHere => "Move",
             Self::OpenLarge => "Open",
             Self::Trust => "Trust",
+            Self::ExtractHere => "Extract Here",
+            Self::ExtractFolder => "Extract to Folder",
+            Self::Compress => "Compress\u{2026}",
             Self::Code(goal) => {
                 use crate::lsp::Goal;
                 match goal {
@@ -327,7 +334,7 @@ pub fn grouped(number: u64) -> String {
 }
 
 /// A file or folder name: no separators, not `.` or `..`, not empty.
-fn checked_name(name: &str) -> Result<&str> {
+pub(super) fn checked_name(name: &str) -> Result<&str> {
     let name = name.trim();
     if name.is_empty() {
         bail!("Type a name");
@@ -666,6 +673,10 @@ impl App {
         if self.file_clipboard.is_some() {
             actions.push(EntryAction::Paste);
         }
+        if crate::archive::format(&target).is_some() && target.is_file() {
+            actions.extend([EntryAction::ExtractHere, EntryAction::ExtractFolder]);
+        }
+        actions.push(EntryAction::Compress);
         if target != self.root {
             actions.extend([
                 EntryAction::Duplicate,
@@ -710,6 +721,13 @@ impl App {
             EntryAction::CopyRelativePath => return self.copy_paths(true),
             EntryAction::RevealInSystem => return self.reveal_in_system(),
             EntryAction::Duplicate => return self.duplicate_chosen(),
+            EntryAction::ExtractHere => {
+                return self.ask_extract(menu.target, crate::archive::Destination::Here);
+            }
+            EntryAction::ExtractFolder => {
+                return self.ask_extract(menu.target, crate::archive::Destination::Folder);
+            }
+            EntryAction::Compress => return self.open_compress(&menu.target),
             _ => {}
         }
         let name = if action == EntryAction::Rename {
@@ -888,22 +906,40 @@ impl App {
         Ok(())
     }
 
-    /// Ctrl+C or Ctrl+X in the Explorer: the selected file or folder.
+    /// Ctrl+C or Ctrl+X in the Explorer: the marked entries, or the selected one.
     pub(super) fn hold_selected_entry(&mut self, cut: bool) {
-        if let Some(entry) = self.entries.get(self.selected_entry) {
-            self.hold_entry(entry.path.clone(), cut);
+        let chosen = self.chosen_entries();
+        if !chosen.is_empty() {
+            self.hold_entries(chosen, cut);
         }
     }
 
-    /// Keeps `path` to copy or move with Paste.
+    /// Cut or Copy from the menu: every marked entry when the click was on one of them.
     fn hold_entry(&mut self, path: PathBuf, cut: bool) {
-        let name = path.strip_prefix(&self.root).unwrap_or(&path).display();
+        let paths = if self.marked.contains(&path) {
+            self.chosen_entries()
+        } else {
+            vec![path]
+        };
+        self.hold_entries(paths, cut);
+    }
+
+    /// Keeps `paths` to copy or move with Paste.
+    fn hold_entries(&mut self, paths: Vec<PathBuf>, cut: bool) {
+        let name = match paths.as_slice() {
+            [path] => path
+                .strip_prefix(&self.root)
+                .unwrap_or(path)
+                .display()
+                .to_string(),
+            many => format!("{} entries", many.len()),
+        };
         self.status = if cut {
             format!("Cut {name}: Paste moves it")
         } else {
             format!("Copied {name}")
         };
-        self.file_clipboard = Some((path, cut));
+        self.file_clipboard = Some((paths, cut));
     }
 
     /// Ctrl+V in the Explorer: into the selected folder, or next to the selected file.
@@ -917,7 +953,7 @@ impl App {
 
     /// Copies or moves what Copy or Cut kept into `target`, a folder, or next to a file.
     fn paste_entry(&mut self, target: &Path) {
-        let Some((path, cut)) = self.file_clipboard.clone() else {
+        let Some((paths, cut)) = self.file_clipboard.clone() else {
             self.status = "Copy or cut a file or folder first".into();
             return;
         };
@@ -928,26 +964,37 @@ impl App {
                 .parent()
                 .map_or_else(|| self.root.clone(), Path::to_path_buf)
         };
-        let result = if cut {
-            move_entry(&self.root, &path, &folder)
-        } else {
-            copy_entry(&path, &folder)
-        };
-        let pasted = match result {
-            Ok(pasted) => pasted,
-            Err(error) => {
-                self.status = format!("{error:#}");
-                return;
+        let mut pasted = None;
+        for path in paths {
+            let result = if cut {
+                move_entry(&self.root, &path, &folder)
+            } else {
+                copy_entry(&path, &folder)
+            };
+            let to = match result {
+                Ok(to) => to,
+                Err(error) => {
+                    self.status = format!("{error:#}");
+                    let _ = self.refresh_entries();
+                    return;
+                }
+            };
+            if cut {
+                // A move is done once; its tabs follow it.
+                self.renamed(&path, &to);
+                self.file_undo = Some(super::tree::FileUndo::Moved {
+                    from: path.clone(),
+                    to: to.clone(),
+                });
             }
+            pasted = Some(to);
+        }
+        let Some(pasted) = pasted else {
+            return;
         };
         if cut {
-            // A move is done once; its tabs follow it.
             self.file_clipboard = None;
-            self.renamed(&path, &pasted);
-            self.file_undo = Some(super::tree::FileUndo::Moved {
-                from: path.clone(),
-                to: pasted.clone(),
-            });
+            self.marked.clear();
         }
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.path == folder) {
             entry.expanded = true;
