@@ -422,7 +422,7 @@ impl App {
 
     /// Help's Dependencies tab opens: the check starts unless it has a result.
     /// Every component with the commands of this machine.
-    pub(super) fn all_components() -> Vec<Component> {
+    pub(crate) fn all_components() -> Vec<Component> {
         deps::components(
             std::env::consts::OS,
             deps::on_path,
@@ -557,6 +557,7 @@ impl App {
     /// changes; a language server now there starts at once (F35).
     pub(super) fn tick_dependencies(&mut self) {
         self.tick_tools();
+        self.tick_report();
         if let Some(setup) = &mut self.setup
             && let Some(found) = setup
                 .reader

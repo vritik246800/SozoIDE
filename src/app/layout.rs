@@ -586,6 +586,7 @@ pub struct Regions {
     pub about_update: Rect,
     /// About's Release notes, and the All, New and Fixed of the notes dialog (F18).
     pub about_notes: Rect,
+    pub about_report: Rect,
     pub notes_filters: Vec<(NotesFilter, Rect)>,
     pub dialog_next: Rect,
     pub dialog_skip: Rect,

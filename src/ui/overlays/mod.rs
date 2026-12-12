@@ -30,6 +30,7 @@ mod archive;
 mod code;
 mod editing;
 mod help;
+mod report;
 mod search;
 mod settings;
 mod setup;
@@ -47,6 +48,7 @@ pub(super) use editing::{
     render_replace_plan,
 };
 pub(super) use help::render_help;
+pub(super) use report::render_report;
 pub(super) use search::render_search;
 use settings::render_settings;
 pub(super) use setup::{render_choice, render_confirm, render_setup};

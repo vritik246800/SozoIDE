@@ -259,6 +259,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         }
         Overlay::None => {}
     }
+    overlays::render_report(frame, app.report.as_ref(), area);
     // Code Intelligence boxes (TODO 3.3.1).
     overlays::render_signature(frame, app, content_area);
     overlays::render_rename(frame, app, area);

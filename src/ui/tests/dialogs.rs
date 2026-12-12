@@ -850,3 +850,47 @@ fn the_settings_tab_draws_every_setting_with_its_value() {
     let small = frame(&mut app, 60, 20);
     assert!(small.contains("autosave_seconds"), "{small}");
 }
+
+/// «Report issue» (F53): the button in About, the fields, then the preview with what leaves
+/// and where, legible at 80×24 and 60×20.
+#[test]
+fn the_report_dialog_shows_what_leaves_and_where_at_80x24() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    let key = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+    settle(&mut app);
+    app.focus = crate::app::Focus::Editor;
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(app.overlay, crate::app::Overlay::About);
+    settle(&mut app);
+    let screen = frame(&mut app, 120, 50);
+    assert!(screen.contains("Report issue [R]"), "{screen}");
+    key(&mut app, KeyCode::Char('r'));
+    for character in "It froze".chars() {
+        key(&mut app, KeyCode::Char(character));
+    }
+    key(&mut app, KeyCode::Enter);
+    for character in "after a paste".chars() {
+        key(&mut app, KeyCode::Char(character));
+    }
+    app.tick();
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        assert!(screen.contains("Report an issue"), "{screen}");
+        assert!(screen.contains("Title It froze"), "{screen}");
+        assert!(screen.contains("after a paste"), "{screen}");
+        assert!(screen.contains("[ ] Attach sozo --diagnose"), "{screen}");
+    }
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::Enter);
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        assert!(screen.contains("This is what leaves:"), "{screen}");
+        assert!(
+            screen.contains("In your browser, on the SozoIDE issues page"),
+            "{screen}"
+        );
+        assert!(screen.contains("Enter sends"), "{screen}");
+    }
+}

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 /// The programs each file starts, outside its tests: the table of `SECURITY.md` §10.3. A new
 /// `Command::new` goes there first, with where its arguments come from, its time limit and
 /// its input, and then here.
-const PROGRAMS: [(&str, usize); 14] = [
+const PROGRAMS: [(&str, usize); 16] = [
     ("src/app/marks.rs", 3),
     ("src/app/mod.rs", 5),
     ("src/budgets.rs", 1),
@@ -22,6 +22,8 @@ const PROGRAMS: [(&str, usize); 14] = [
     ("src/update/deps.rs", 5),
     ("src/update/install.rs", 12),
     ("src/update/mod.rs", 1),
+    ("src/update/report.rs", 2),
+    ("src/update/uninstall.rs", 3),
 ];
 
 /// Files that were over the limit when it was set: they only get smaller.

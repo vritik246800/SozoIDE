@@ -253,6 +253,10 @@ On Linux the command starts with `sudo`, which asks for your password in the ter
 
 From a terminal, `install-tools.sh` (macOS, Linux) and `install-tools.cmd` (Windows), attached to each release, install the same tools: they skip what is there, ask first, and `--check` only says what is missing.
 
+### Uninstall
+
+`sozo -U` (or `--uninstall`) shows everything it would remove — the app the way you installed it (the DMG's app and its `/usr/local/bin/sozo` link, the DEB or RPM package, the MSI, or the `.tar.gz` binary), SozoIDE's settings, cache and data folders, and the tools it installed itself from Help — and asks twice before removing anything. It never runs without a terminal. You can also remove the package as usual: drag the app to the Bin, `sudo apt remove sozoide`, `sudo dnf remove sozoide`, or Settings > Apps on Windows. Saying no to `sozo -U` offers to report a problem instead.
+
 ## Usage
 
 ```sh
@@ -310,6 +314,7 @@ sozo --version
 | `Shift+F11`, `Ctrl+F10`, `F8` | Step out, run to the cursor, pause |
 | `Shift+F9`, `Ctrl+Shift+W`, `Ctrl+Shift+E` | A breakpoint with a condition, a count or a message; watch an expression; evaluate one at the pause |
 | `Ctrl+Enter` or `F5` | Run the SQL query |
+| `R` (About) | Report an issue: a title, what happened and, if you tick it, `sozo --diagnose`; you see exactly what goes and where (by `gh` when it is signed in, else the GitHub page in your browser), and nothing leaves before `Enter` |
 | `F1` | Help with every command; `Left` / `Right` switch between its tabs: Shortcuts, Settings, Dependencies and Tools |
 | `Up`/`Down`, `Enter`, `R`, `T` (Dependencies) | Choose a tool; show its install or update command, then `Enter` runs it; check again; tmux on or off (macOS, Linux) |
 | Drag a panel's title or a corner of its border | A box shows where it lands: to a side of a panel to share its place, to its centre to swap them, or to the window's edge; the editor moves from the free part of its tab bar |

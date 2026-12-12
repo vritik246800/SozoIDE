@@ -68,7 +68,7 @@ fn diagnose_completions_and_the_manual_print_and_leave() {
                 .contains("complete -o filenames -F _sozo sozo")
     );
     assert!(!run(&["--completions", "tcsh"]).status.success());
-    assert!(String::from_utf8_lossy(&run(&["--man"]).stdout).starts_with(".TH SOZO 1"));
+    assert!(String::from_utf8_lossy(&run(&["--man"]).stdout).contains("\n.TH SOZO 1"));
 }
 
 #[test]
@@ -317,4 +317,85 @@ fn the_licence_list_is_never_left_empty_by_a_failing_cargo() {
         "alpha 1.0.0 see its repository\nzeta 2.0.0 MIT\n"
     );
     assert_eq!(leftovers(), 1);
+}
+
+/// `sozo -U` in a real terminal (`expectrl`), with a home of its own: nothing of the machine
+/// is read or removed (and a debug build never removes anything, it only says so).
+#[cfg(unix)]
+fn uninstall_session(home: &std::path::Path) -> expectrl::session::OsSession {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sozo"));
+    command
+        .arg("-U")
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env_remove("NO_COLOR")
+        .env_remove("SOZO_REDUCED_MOTION");
+    let mut session = expectrl::Session::spawn(command).unwrap();
+    session.set_expect_timeout(Some(std::time::Duration::from_secs(15)));
+    session
+}
+
+#[cfg(unix)]
+#[test]
+fn declining_uninstall_offers_a_report_then_thanks_with_a_red_flower() {
+    use expectrl::Expect;
+    let home = tempfile::tempdir().unwrap();
+    let mut session = uninstall_session(home.path());
+    session.expect("Uninstall SozoIDE? [y/N]").unwrap();
+    session.send_line("n").unwrap();
+    session.expect("Report an issue? [y/N]").unwrap();
+    session.send_line("").unwrap();
+    session.expect("Thank you for trying SozoIDE.").unwrap();
+    session.expect("\x1b[91m").unwrap();
+    session.expect("\x1b[0m\x1b[?25h").unwrap();
+    session.expect(expectrl::Eof).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn the_flower_restores_the_terminal_after_ctrl_c() {
+    use expectrl::Expect;
+    let home = tempfile::tempdir().unwrap();
+    let mut session = uninstall_session(home.path());
+    session.expect("Uninstall SozoIDE? [y/N]").unwrap();
+    session.send_line("n").unwrap();
+    session.expect("Report an issue? [y/N]").unwrap();
+    session.send_line("n").unwrap();
+    session.expect("\x1b[91m").unwrap();
+    // Ctrl+C in the middle of the flower: it stops early, colours and cursor given back.
+    session.send([3u8]).unwrap();
+    session.expect("\x1b[0m\x1b[?25h").unwrap();
+    session.expect(expectrl::Eof).unwrap();
+    let status = session.get_process().wait().unwrap();
+    assert!(format!("{status:?}").ends_with(", 0)"), "{status:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_in_a_real_terminal_lists_everything_then_removes_nothing_on_no() {
+    use expectrl::Expect;
+    let home = tempfile::tempdir().unwrap();
+    let mut session = uninstall_session(home.path());
+    session.expect("Uninstall SozoIDE? [y/N]").unwrap();
+    session.send_line("y").unwrap();
+    session.expect("This removes:").unwrap();
+    session.expect("SozoIDE").unwrap();
+    session.expect("Remove all of it? [y/N]").unwrap();
+    session.send_line("n").unwrap();
+    session.expect("Nothing was removed.").unwrap();
+    session.expect(expectrl::Eof).unwrap();
+}
+
+#[test]
+fn without_a_terminal_uninstall_refuses() {
+    let home = tempfile::tempdir().unwrap();
+    let output = sozo()
+        .arg("--uninstall")
+        .env("HOME", home.path())
+        .write_stdin("y\ny\n")
+        .assert()
+        .failure();
+    let said = String::from_utf8_lossy(&output.get_output().stderr).into_owned();
+    assert!(said.contains("needs a terminal"), "{said}");
 }

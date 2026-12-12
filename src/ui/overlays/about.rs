@@ -37,6 +37,7 @@ pub(in crate::ui) fn render_about(frame: &mut Frame, app: &mut App, area: Rect) 
     let button = " Contribute on GitHub [G] ";
     let update = " Check for updates [U] ";
     let notes = " Release notes [N] ";
+    let report = " Report issue [R] ";
     let tagline = "A terminal-native integrated development environment";
     let button_style = Style::default()
         .fg(ACTIVE)
@@ -69,7 +70,11 @@ pub(in crate::ui) fn render_about(frame: &mut Frame, app: &mut App, area: Rect) 
             Style::default().fg(MUTED),
         )),
         Line::from(""),
-        Line::from(Span::styled(button, button_style)),
+        Line::from(vec![
+            Span::styled(button, button_style),
+            Span::raw("  "),
+            Span::styled(report, button_style),
+        ]),
         // Two buttons on one row: About keeps its height, and the large flower its room.
         Line::from(vec![
             Span::styled(update, button_style),
@@ -115,7 +120,18 @@ pub(in crate::ui) fn render_about(frame: &mut Frame, app: &mut App, area: Rect) 
                     Rect::default()
                 }
             };
-            app.regions.about_repository = centred(button, button_row);
+            let first = centred(&format!("{button}  {report}"), button_row);
+            app.regions.about_repository = Rect {
+                width: (button.len() as u16).min(first.width),
+                ..first
+            };
+            app.regions.about_report = Rect::new(
+                first.x + button.len() as u16 + 2,
+                first.y,
+                report.len() as u16,
+                1,
+            )
+            .intersection(first);
             let pair = centred(&format!("{update}  {notes}"), button_row + 1);
             app.regions.about_update = Rect {
                 width: (update.len() as u16).min(pair.width),

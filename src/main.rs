@@ -51,6 +51,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         cli::Request::Open { root, file } => (root, file),
+        cli::Request::Uninstall => std::process::exit(update::uninstall::run()),
     };
     let mut app = App::with_picker(root, image_picker(), true)?;
     // The interface came up: the version before an update is no longer kept (TODO 6.1.2).
@@ -233,6 +234,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> 
                     app.handle_key(key);
                 }
                 Event::Mouse(mouse) => app.handle_mouse(mouse),
+                Event::Paste(text) if app.report.is_some() => app.report_paste(&text),
                 Event::Paste(text) if app.name_prompt.is_some() => app.name_paste(&text),
                 Event::Paste(text) if app.search.is_some() && !app.motion.search_closing() => {
                     app.search_paste(&text);

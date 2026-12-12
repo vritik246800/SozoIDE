@@ -247,6 +247,17 @@ impl HelpTabs {
     }
 }
 
+/// Opens `address` in the default browser (a report's GitHub page, F53).
+pub fn open_in_browser(address: &str) -> Result<(), String> {
+    super::opener(std::env::consts::OS, address)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|error| format!("Could not open the browser: {error}"))
+}
+
 /// A check of the machine on a thread; in the tests none (a dead channel), so they never run
 /// the tools of whoever runs them.
 fn check(parts: &[Component]) -> Receiver<Vec<Found>> {

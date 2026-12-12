@@ -253,6 +253,7 @@ impl App {
             (Overlay::About, KeyCode::Char('g' | 'G')) => self.open_repository(),
             (Overlay::About, KeyCode::Char('n' | 'N')) => self.open_release_notes(),
             (Overlay::About, KeyCode::Char('l' | 'L')) => self.open_licenses(),
+            (Overlay::About, KeyCode::Char('r' | 'R')) => self.open_report(),
             // The notes dialog: Tab and BackTab go through All, New and Fixed (F18).
             (Overlay::WhatsNew, KeyCode::Tab | KeyCode::BackTab) => {
                 let forward = code == KeyCode::Tab && !key.modifiers.contains(KeyModifiers::SHIFT);

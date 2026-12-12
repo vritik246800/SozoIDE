@@ -24,8 +24,10 @@ pub mod deps;
 mod install;
 pub mod installed;
 mod notes;
+pub mod report;
 mod staging;
 pub mod tools;
+pub mod uninstall;
 
 use install::Package;
 pub use install::{confirm_started, install_and_restart};

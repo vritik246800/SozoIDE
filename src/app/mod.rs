@@ -33,6 +33,7 @@ mod layout;
 mod marks;
 mod modal;
 mod motion;
+mod report;
 mod requests;
 mod session;
 mod tasks;
@@ -62,8 +63,9 @@ pub use modal::modal_for_tests;
 pub(crate) use motion::AppMotion;
 #[cfg(test)]
 pub(crate) use motion::NOTICE_LIFE;
+pub use report::{Field as ReportField, ReportDialog};
 pub use tasks::{Dependencies, HelpTab, Setup};
-pub use tools::{SettingsTab, ToolsTab};
+pub use tools::{SettingsTab, ToolsTab, open_in_browser};
 pub use tree::ExplorerAction;
 
 /// How often the open files and the Explorer are compared with the disk.
@@ -192,6 +194,8 @@ pub struct App {
     pub properties: Option<PropertiesDialog>,
     /// Extracting or compressing from the Explorer's menu (F50).
     pub archive: Option<ArchiveDialog>,
+    /// «Report issue» from About (F53).
+    pub report: Option<report::ReportDialog>,
     pub splash_visible: bool,
     pub motion: AppMotion,
     pub updater: Updater,
@@ -421,6 +425,7 @@ impl App {
             name_prompt: None,
             properties: None,
             archive: None,
+            report: None,
             splash_visible: splash,
             motion: AppMotion::new(now, splash),
             updater,

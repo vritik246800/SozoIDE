@@ -248,6 +248,8 @@ impl App {
                         Some(KeyCode::Char('u'))
                     } else if contains(regions.about_notes, point) {
                         Some(KeyCode::Char('n'))
+                    } else if contains(regions.about_report, point) {
+                        Some(KeyCode::Char('r'))
                     } else if contains(regions.dialog_next, point) {
                         Some(KeyCode::Enter)
                     } else if contains(regions.dialog_skip, point) {
