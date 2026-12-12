@@ -247,8 +247,18 @@ impl App {
     }
 
     /// `Ctrl+Alt` and an arrow: the focus to the panel on that side, by the middle of the
-    /// one with the focus now.
+    /// one with the focus now; in a split editor, first to the pane on that side (F19).
     pub(super) fn focus_beside(&mut self, (x, y): (i32, i32)) {
+        if self.focus == Focus::Editor
+            && !self.show_git
+            && !self.show_database
+            && let Some(tab) = self
+                .pane_beside((x, y))
+                .and_then(|pane| self.shown_tab(pane))
+        {
+            self.flush_active_file();
+            return self.select_tab(tab);
+        }
         let areas = [
             (Focus::Explorer, self.regions.explorer),
             (Focus::Editor, self.regions.editor),

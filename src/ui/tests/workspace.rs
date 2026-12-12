@@ -292,7 +292,8 @@ fn dragging_a_tab_to_the_right_edge_splits_the_editor() {
     terminal.draw(|frame| draw(frame, &mut app)).unwrap();
     assert_eq!(app.regions.editor, other);
 
-    // right.txt dragged onto the left pane joins it there; its pane closes.
+    // right.txt dragged onto the middle of the left pane joins it there; its pane closes.
+    let middle = (other.x + other.width / 2, other.y + other.height / 2);
     let (_, tab, _) = *app
         .regions
         .tab_items
@@ -308,19 +309,155 @@ fn dragging_a_tab_to_the_right_edge_splits_the_editor() {
     click(
         &mut app,
         MouseEventKind::Drag(MouseButton::Left),
-        other.x + 5,
-        other.y + 5,
+        middle.0,
+        middle.1,
     );
     terminal.draw(|frame| draw(frame, &mut app)).unwrap();
     assert!(buffer_text(&terminal).contains("Move here"));
     click(
         &mut app,
         MouseEventKind::Up(MouseButton::Left),
-        other.x + 5,
-        other.y + 5,
+        middle.0,
+        middle.1,
     );
-    assert!(app.split.is_none());
+    assert!(app.grid.is_none());
     assert_eq!(app.pane_tabs(0).len(), 2);
+}
+
+#[test]
+fn the_editor_grid_draws_each_pane_with_its_tabs() {
+    use crossterm::event::{MouseButton, MouseEventKind};
+    let directory = tempfile::tempdir().unwrap();
+    let names = ["a.txt", "b.txt", "c.txt", "d.txt"];
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    for name in names {
+        std::fs::write(directory.path().join(name), name.repeat(3)).unwrap();
+        app.open_file(directory.path().join(name)).unwrap();
+    }
+    let mut terminal = Terminal::new(TestBackend::new(140, 40)).unwrap();
+    settle(&mut app);
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    // Drags tab `name` to `point`, checks the box drawn there and lets go.
+    let mut drag = |app: &mut App, name: &str, point: (u16, u16), title: &str| {
+        let (_, tab, _) = *app
+            .regions
+            .tab_items
+            .iter()
+            .find(|(index, _, _)| app.open_files[*index].name == name)
+            .unwrap();
+        click(
+            app,
+            MouseEventKind::Down(MouseButton::Left),
+            tab.x + 2,
+            tab.y,
+        );
+        click(
+            app,
+            MouseEventKind::Drag(MouseButton::Left),
+            point.0,
+            point.1,
+        );
+        terminal.draw(|frame| draw(frame, app)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains(title), "{title}:\n{text}");
+        click(app, MouseEventKind::Up(MouseButton::Left), point.0, point.1);
+        settle(app);
+        terminal.draw(|frame| draw(frame, app)).unwrap();
+    };
+    let body = app.regions.pane_bodies[0];
+    drag(
+        &mut app,
+        "a.txt",
+        (body.right() - 3, body.y + 5),
+        "Split right",
+    );
+    // The pane on the right splits again: b.txt under a.txt.
+    let right = app.regions.pane_bodies[1];
+    let bottom = (right.x + right.width / 2, right.bottom() - 2);
+    drag(&mut app, "b.txt", bottom, "Split down");
+    assert_eq!(app.pane_count(), 3);
+    let areas = &app.regions.pane_areas[..3];
+    assert!(areas[0].right() <= areas[1].x && areas[1].bottom() <= areas[2].y);
+    assert_eq!((areas[1].x, areas[1].width), (areas[2].x, areas[2].width));
+    // Each pane draws its own tabs in its own bar, and its file under them.
+    let bar = |pane: usize| {
+        let area = app.regions.tab_bars[pane];
+        row(terminal.backend().buffer(), area.y)
+            .chars()
+            .skip(area.x as usize)
+            .take(area.width as usize)
+            .collect::<String>()
+    };
+    let (first, second, third) = (bar(0), bar(1), bar(2));
+    assert!(
+        first.contains("c.txt") && first.contains("d.txt"),
+        "{first}"
+    );
+    assert!(
+        !first.contains("a.txt") && !first.contains("b.txt"),
+        "{first}"
+    );
+    assert!(
+        second.contains("a.txt") && !second.contains("b.txt"),
+        "{second}"
+    );
+    assert!(
+        third.contains("b.txt") && !third.contains("a.txt"),
+        "{third}"
+    );
+    for (pane, text) in [(0, "d.txtd"), (1, "a.txta"), (2, "b.txtb")] {
+        let area = app.regions.pane_bodies[pane];
+        let line = row(terminal.backend().buffer(), area.y + 1);
+        let inside = line
+            .chars()
+            .skip(area.x as usize)
+            .take(area.width as usize)
+            .collect::<String>();
+        assert!(inside.contains(text), "pane {pane}: {inside}");
+    }
+    // A tab alone in its pane cannot split it: no box over its own edges.
+    let (_, tab, _) = *app
+        .regions
+        .tab_items
+        .iter()
+        .find(|(index, _, _)| app.open_files[*index].name == "a.txt")
+        .unwrap();
+    let edge = (areas[1].right() - 2, areas[1].y + 4);
+    click(
+        &mut app,
+        MouseEventKind::Down(MouseButton::Left),
+        tab.x + 2,
+        tab.y,
+    );
+    click(
+        &mut app,
+        MouseEventKind::Drag(MouseButton::Left),
+        edge.0,
+        edge.1,
+    );
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    assert!(!buffer_text(&terminal).contains("Split "));
+    click(
+        &mut app,
+        MouseEventKind::Up(MouseButton::Left),
+        edge.0,
+        edge.1,
+    );
+    assert_eq!(app.pane_count(), 3);
+
+    // At 80×24 the three panes still show their tabs.
+    let mut small = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    small.draw(|frame| draw(frame, &mut app)).unwrap();
+    for (pane, name) in [(0, "c.txt"), (1, "a.txt"), (2, "b.txt")] {
+        let area = app.regions.tab_bars[pane];
+        assert!(area.width > 0 && area.height > 0, "pane {pane}");
+        let shown = row(small.backend().buffer(), area.y)
+            .chars()
+            .skip(area.x as usize)
+            .take(area.width as usize)
+            .collect::<String>();
+        assert!(shown.contains(name), "pane {pane}: {shown}");
+    }
 }
 
 #[test]

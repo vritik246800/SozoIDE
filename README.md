@@ -107,7 +107,7 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 ### Editor
 
 - Files open to read: the title and the status bar say `VIEW`, the cursor is a block and typing changes nothing. `I` starts editing (`EDIT`, a bar cursor) and `Esc` goes back to reading; a file you just created opens ready to write. `modal_editing = false` in `settings.toml` edits at once, as before.
-- Tabs with a scrolling tab bar; drag a tab to an edge of the editor to split it side by side or stacked, each side with its own tabs.
+- Tabs with a scrolling tab bar; drag a tab to an edge of any editor pane to split that pane side by side or stacked, up to 8 panes, each with its own tabs; `Ctrl+Alt` and the arrows go from pane to pane.
 - Git marks in the margin, as in VS Code: a green bar on lines added since the last commit, a yellow one on lines changed and a red mark where lines were deleted, also for edits not saved yet.
 - Edits save themselves after two idle seconds and before you switch tabs or quit. A file changed by another program is read again (your unsaved edits are kept).
 - Select with the mouse or `Shift` and the arrows, `Ctrl+A` for everything; copy, cut and paste with `Ctrl+C`, `Ctrl+X`, `Ctrl+V` or the right-click menu, through the system clipboard (and OSC 52 over SSH). `Ctrl+Z` undoes, a word or a paste at a time.
@@ -366,7 +366,7 @@ sozo --version
 | `Shift` + mouse wheel | Scroll the editor or the Explorer sideways |
 | Mouse wheel on the tabs, `‹` / `›` | Scroll the tab bar |
 | Drag a divider | Resize the Explorer and the terminals |
-| Drag a tab | To an edge of the editor: split it, each side with its own tabs; to the other side: move it there (a side without tabs closes) |
+| Drag a tab | To an edge of a pane: split that pane (up to 8), each pane with its own tabs; to the middle of another pane: move it there (a pane without tabs closes) |
 | `Shift` + arrows, `Home`, `End`, or drag the mouse | Select text in the editor |
 | `Ctrl+A` | Select all the text |
 | `Ctrl+Z` (also on macOS) | Undo the last edit in the editor |
@@ -405,9 +405,9 @@ sozo --version
 | `C` / `A` (video), `W` / `0` / `P` (3D model) | Subtitles / sound track; wireframe / reset the view / play its animation |
 | Click a task box, a link or a note (Markdown) | Tick it; open the file at its heading; go to the note |
 | `Ctrl+M`, `Alt+0`, `Alt+L` | One panel over the whole window and back; the layout SozoIDE came with; three layouts kept with a name |
-| `Ctrl+Alt` + arrows / `Ctrl+Alt+Shift` + arrows | Focus the panel on that side / move the panel to that edge |
+| `Ctrl+Alt` + arrows / `Ctrl+Alt+Shift` + arrows | Focus the editor pane or the panel on that side / move the panel to that edge |
 | `Alt+F7` / `Alt+F8` / `Alt+F9` | A named task of `.sozo.toml` / the last one again / the test under the cursor, each after its dialog |
-| `Alt+S` / `Alt+D` / `Shift+F10` | The file also in the other pane, kept the same / compare it with another side by side / the menu of a right click |
+| `Alt+S` / `Alt+D` / `Shift+F10` | The file also in the next pane, kept the same / compare it with another side by side / the menu of a right click |
 | `Enter`, `Delete`, `+`, `Space`, `C` / `J` / `M`, `L`, `#` (Database results) | Edit the cell, delete the row, copy the row (each after `Enter` on its statement); the cell whole; copy as CSV / JSON / Markdown (`Shift`: a file); load more; count |
 | `Alt+E`, `Alt+T`, `Alt+W`, `Alt+1`…`9`, `Alt+Up` / `Alt+Down`, `Ctrl+Space` (Database) | `EXPLAIN`; new / close / go to an SQL tab; history of the connection; complete a name |
 | `Up` / `Down` or the mouse wheel (Help, What's new) | Scroll a dialog taller than the terminal |

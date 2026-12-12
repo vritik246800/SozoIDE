@@ -13,8 +13,8 @@ use crate::{
 };
 
 use super::{
-    Action, App, DropZone, EntryAction, Focus, HelpTab, NotesFilter, Overlay, Panel, PanelDrag,
-    SplitDirection, TUTORIAL_STEPS, TabDrag, TerminalSelection, video_areas,
+    Action, App, DropZone, EntryAction, Focus, HelpTab, MAX_PANES, NotesFilter, Overlay, Panel,
+    PanelDrag, SplitDirection, TUTORIAL_STEPS, TabDrag, TerminalSelection, video_areas,
 };
 
 mod dialogs;

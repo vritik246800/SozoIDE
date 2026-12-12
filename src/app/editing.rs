@@ -204,8 +204,8 @@ impl App {
         }
     }
 
-    /// `Alt+S`: the active file also in the other pane, the two kept the same as either is
-    /// edited (TODO 5.2.6).
+    /// `Alt+S`: the active file also in the next pane (a new one on the right when the editor
+    /// is whole), the two kept the same as either is edited (TODO 5.2.6).
     pub(super) fn open_to_side(&mut self) {
         let Some(active) = self.active_tab else {
             return;
@@ -214,7 +214,7 @@ impl App {
             return;
         }
         let path = self.open_files[active].path.clone();
-        let pane = 1 - self.open_files[active].pane;
+        let pane = (self.open_files[active].pane + 1) % self.pane_count().max(2);
         if let Some(twin) = self
             .open_files
             .iter()
@@ -233,12 +233,14 @@ impl App {
         twin.pane = pane;
         self.open_files.push(twin);
         let index = self.open_files.len() - 1;
-        if self.split.is_none() {
-            self.split = Some(super::Split {
-                direction: super::SplitDirection::Columns,
-                other: active,
-            });
-        }
+        self.grid.get_or_insert_with(|| super::Grid {
+            tree: super::PaneTree::split(
+                super::SplitDirection::Columns,
+                super::PaneTree::Pane(0),
+                super::PaneTree::Pane(1),
+            ),
+            shown: vec![active, index],
+        });
         self.select_tab(index);
     }
 

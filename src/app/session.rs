@@ -32,9 +32,20 @@ pub(super) struct Session {
     /// Whether the user trusts this folder to run its code (F45); none until it is asked.
     #[serde(default)]
     trusted: Option<bool>,
-    /// The editor split, by the direction and the tab of the other pane (TODO 2.2.5).
-    #[serde(default)]
+    /// The editor in two panes as sessions before the grid kept it, by the direction and the
+    /// tab of the other pane (TODO 2.2.5): read, never written.
+    #[serde(default, skip_serializing)]
     split: Option<(super::SplitDirection, PathBuf)>,
+    /// The editor's panes (F19, TODO 4.2.2) and the tab on screen in each, by its place in
+    /// `tabs`; a tree that cannot be used is left out.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    panes: Option<super::PaneTree>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    shown: Vec<usize>,
     /// The text of the search of the file, when it was open.
     #[serde(default)]
     search: Option<String>,
@@ -66,9 +77,25 @@ struct Tab {
     /// The first row on screen (TODO 2.2.5).
     #[serde(default)]
     scroll: u16,
+    /// The pane of the tab (F19); 0 in a session from before the grid.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pane: usize,
     /// Where a video or a song was left, in seconds (TODO 5.1.7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     position: Option<f64>,
+}
+
+/// A tree of the wrong shape or type is left out, not the whole session with it.
+fn lenient<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<super::PaneTree>, D::Error> {
+    Ok(toml::Value::deserialize(deserializer)
+        .ok()
+        .and_then(|value| value.try_into().ok()))
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 /// Where the sessions are kept. Debug builds (tests, `cargo run`) neither read nor write them,
@@ -121,6 +148,7 @@ impl App {
                     row: file.cursor_row,
                     column: file.cursor_column,
                     scroll: file.scroll,
+                    pane: file.pane,
                     position: file
                         .media
                         .as_ref()
@@ -137,9 +165,12 @@ impl App {
             ]),
             trusted: self.trust,
             agents: self.mcp.on,
-            split: self.split.and_then(|split| {
-                let other = self.open_files.get(split.other)?;
-                Some((split.direction, other.path.clone()))
+            split: None,
+            panes: self.grid.as_ref().map(|grid| grid.tree.clone()),
+            shown: self.grid.as_ref().map_or_else(Vec::new, |_| {
+                (0..self.pane_count())
+                    .filter_map(|pane| self.shown_tab(pane))
+                    .collect()
             }),
             search: self
                 .search
@@ -213,7 +244,9 @@ impl App {
         Self::collect_entries(&self.root, 0, &session.expanded, &mut self.entries)?;
         self.folders = self.folder_times();
         let mut gone = Vec::new();
-        for tab in &session.tabs {
+        // Where each saved tab opened, by its place in `tabs`.
+        let mut opened = Vec::new();
+        for (saved, tab) in session.tabs.iter().enumerate() {
             if !tab.path.is_file() {
                 gone.push(
                     tab.path
@@ -224,9 +257,12 @@ impl App {
                 );
                 continue;
             }
-            if self.open_file(tab.path.clone()).is_err() {
+            let before = self.open_files.len();
+            // A file already open, or one waiting for its question, has no new tab.
+            if self.open_file(tab.path.clone()).is_err() || self.open_files.len() == before {
                 continue;
             }
+            opened.push((saved, before));
             let Some(file) = self.open_files.last_mut() else {
                 continue;
             };
@@ -246,10 +282,13 @@ impl App {
                 }
             }
         }
+        self.restore_panes(&session, &opened);
         if let Some(index) = session
             .active
             .and_then(|active| self.open_files.iter().position(|file| file.path == active))
         {
+            // Not the tab opened last: the panes show what they showed.
+            self.active_tab = None;
             self.select_tab(index);
         }
         self.focus = if self.open_files.is_empty() {
@@ -270,11 +309,6 @@ impl App {
             self.explorer_height = explorer.max(3);
             self.right_terminal_height = right.max(3);
             self.bottom_terminal_width = bottom.max(10);
-        }
-        if let Some((direction, other)) = session.split
-            && let Some(other) = self.open_files.iter().position(|file| file.path == other)
-        {
-            self.split = Some(super::Split { direction, other });
         }
         for saved in session.breakpoints {
             if !saved.path.is_file() {
@@ -314,12 +348,61 @@ impl App {
         self.saved_session = Some(self.session());
         Ok(())
     }
+
+    /// The panes as they were (F19): each tab back in its pane and each pane showing its tab;
+    /// a pane whose tabs are all gone closes. A session from before the grid with the editor
+    /// split opens in two panes, its other tab alone in the second. A tree that cannot be
+    /// used (too many panes, too deep, numbered wrong) leaves the editor whole.
+    fn restore_panes(&mut self, session: &Session, opened: &[(usize, usize)]) {
+        let tab = |saved: usize| {
+            opened
+                .iter()
+                .find(|(place, _)| *place == saved)
+                .map(|(_, index)| *index)
+        };
+        let (tree, wanted) = match (&session.panes, &session.split) {
+            (Some(tree), _) if tree.is_valid() => {
+                let count = tree.panes().len();
+                // A pane the tree does not have becomes the first (`number_panes`).
+                for (saved, index) in opened {
+                    self.open_files[*index].pane = session.tabs[*saved].pane;
+                }
+                let wanted = (0..count)
+                    .map(|pane| session.shown.get(pane).and_then(|saved| tab(*saved)))
+                    .collect::<Vec<_>>();
+                (tree.clone(), wanted)
+            }
+            (None, Some((direction, other))) if self.open_files.len() > 1 => {
+                let Some(other) = self.open_files.iter().position(|file| file.path == *other)
+                else {
+                    return;
+                };
+                self.open_files[other].pane = 1;
+                let tree = super::PaneTree::split(
+                    *direction,
+                    super::PaneTree::Pane(0),
+                    super::PaneTree::Pane(1),
+                );
+                (tree, vec![None, Some(other)])
+            }
+            _ => return,
+        };
+        self.grid = Some(super::Grid {
+            shown: vec![0; wanted.len()],
+            tree,
+        });
+        for (pane, shown) in wanted.into_iter().enumerate().rev() {
+            self.refill(pane, shown);
+        }
+        self.number_panes();
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
 
+    use super::super::PaneTree;
     use super::*;
 
     #[test]
@@ -338,10 +421,12 @@ mod tests {
             app.open_file(project.join(name)).unwrap();
         }
         app.open_files[0].scroll = 120;
-        app.split = Some(super::super::Split {
-            direction: super::super::SplitDirection::Columns,
-            other: 1,
-        });
+        let drag = super::super::TabDrag {
+            tab: 1,
+            previous: Some(0),
+            zone: None,
+        };
+        app.drop_tab(drag, 0, super::super::DropZone::Right);
         app.select_tab(0);
         app.open_search(crate::editor::SearchScope::CurrentFile);
         app.search.as_mut().unwrap().query = "line".into();
@@ -353,14 +438,163 @@ mod tests {
         again.restore_session().unwrap();
         assert_eq!(again.open_files.len(), 2);
         assert_eq!(again.open_files[0].scroll, 120);
-        let split = again.split.unwrap();
-        assert_eq!(again.open_files[split.other].name, "b.txt");
+        assert_eq!(again.pane_count(), 2);
+        let other = again.shown_tab(1).unwrap();
+        assert_eq!(again.open_files[other].name, "b.txt");
+        assert_eq!(again.active_file().unwrap().name, "a.txt");
         assert_eq!(again.search.as_ref().unwrap().query, "line");
         assert!(
             again.status.contains("gone.txt was deleted"),
             "{}",
             again.status
         );
+    }
+
+    /// A folder with `names` open, its session written and read back as a TOML table.
+    fn saved(names: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf, toml::Table) {
+        let directory = tempfile::tempdir().unwrap();
+        let project = directory.path().join("project");
+        fs::create_dir_all(&project).unwrap();
+        let sessions = directory.path().join("sessions.toml");
+        let mut app = App::new(project.clone()).unwrap();
+        app.sessions = Some(sessions.clone());
+        for name in names {
+            fs::write(project.join(name), *name).unwrap();
+            app.open_file(project.join(name)).unwrap();
+        }
+        app.select_tab(0);
+        app.save_session();
+        let table = toml::from_str(&fs::read_to_string(&sessions).unwrap()).unwrap();
+        (directory, project, sessions, table)
+    }
+
+    fn reopened(project: &Path, sessions: &Path, table: &toml::Table) -> App {
+        fs::write(sessions, toml::to_string(table).unwrap()).unwrap();
+        let mut app = App::new(project.to_path_buf()).unwrap();
+        app.sessions = Some(sessions.to_path_buf());
+        app.restore_session().unwrap();
+        app
+    }
+
+    fn folder(table: &mut toml::Table) -> &mut toml::Table {
+        table.iter_mut().next().unwrap().1.as_table_mut().unwrap()
+    }
+
+    #[test]
+    fn an_old_session_with_two_panes_opens_in_the_new_tree() {
+        // The format of 0.9.3: no pane in the tabs, the split as its direction and the path
+        // of the other pane's tab.
+        let (_directory, project, sessions, mut table) = saved(&["a.txt", "b.txt", "c.txt"]);
+        let other = project.join("b.txt").to_string_lossy().into_owned();
+        let split = toml::Value::Array(vec!["Rows".into(), other.into()]);
+        folder(&mut table).insert("split".into(), split);
+        let again = reopened(&project, &sessions, &table);
+        let names = |pane| {
+            again
+                .pane_tabs(pane)
+                .iter()
+                .map(|tab| again.open_files[*tab].name.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(again.open_files.len(), 3, "no tab is lost");
+        let tree = PaneTree::split(
+            super::super::SplitDirection::Rows,
+            PaneTree::Pane(0),
+            PaneTree::Pane(1),
+        );
+        assert_eq!(again.grid.as_ref().unwrap().tree, tree);
+        assert_eq!(
+            (names(0), names(1)),
+            (vec!["a.txt", "c.txt"], vec!["b.txt"])
+        );
+        assert_eq!(again.active_file().unwrap().name, "a.txt");
+        assert_eq!(again.open_files[again.shown_tab(1).unwrap()].name, "b.txt");
+        // Written again, it is in the new form and reads the same.
+        let mut written = again;
+        written.saved_session = None;
+        written.save_session();
+        let text = fs::read_to_string(&sessions).unwrap();
+        assert!(
+            text.contains("panes") && !text.contains("split ="),
+            "{text}"
+        );
+        let table = toml::from_str(&text).unwrap();
+        let third = reopened(&project, &sessions, &table);
+        assert_eq!(third.grid, written.grid);
+        assert_eq!(third.pane_tabs(1), written.pane_tabs(1));
+    }
+
+    #[test]
+    fn a_broken_or_too_deep_pane_tree_is_left_out() {
+        use super::super::SplitDirection::Columns;
+        let (_directory, project, sessions, table) = saved(&["a.txt", "b.txt", "c.txt"]);
+        let tree = |tree: &PaneTree| toml::Value::try_from(tree).unwrap();
+        // Ten panes in a row: more than the editor has and deeper than allowed.
+        let deep = (1..10).fold(PaneTree::Pane(0), |tree, pane| {
+            PaneTree::split(Columns, tree, PaneTree::Pane(pane))
+        });
+        let twice = PaneTree::split(Columns, PaneTree::Pane(0), PaneTree::Pane(0));
+        let gap = PaneTree::split(Columns, PaneTree::Pane(0), PaneTree::Pane(5));
+        let hostile = [
+            tree(&deep),
+            tree(&twice),
+            tree(&gap),
+            tree(&PaneTree::Pane(0)),
+            toml::Value::String("Split\u{0}../../".into()),
+            toml::Value::Integer(-1),
+            toml::Value::Array(vec![]),
+        ];
+        for panes in hostile {
+            let mut table = table.clone();
+            let session = folder(&mut table);
+            session.insert("panes".into(), panes.clone());
+            session.insert("shown".into(), vec![99, 0, 7].into());
+            // Tabs in panes past the eighth, as a tree of ten would have them.
+            let tabs = session["tabs"].as_array_mut().unwrap();
+            for (tab, pane) in tabs.iter_mut().zip([0, 8, 9]) {
+                tab.as_table_mut()
+                    .unwrap()
+                    .insert("pane".into(), pane.into());
+            }
+            let again = reopened(&project, &sessions, &table);
+            assert!(again.grid.is_none(), "{panes:?}");
+            assert_eq!(again.open_files.len(), 3, "the rest of the session stays");
+            assert_eq!(again.pane_tabs(0).len(), 3);
+        }
+        // A good tree with tabs in panes that do not exist and shown tabs out of range:
+        // those tabs go to the first pane, each pane shows one of its own.
+        let mut table = table.clone();
+        let session = folder(&mut table);
+        let two = PaneTree::split(Columns, PaneTree::Pane(0), PaneTree::Pane(1));
+        session.insert("panes".into(), tree(&two));
+        session.insert("shown".into(), vec![99, 99].into());
+        let tabs = session["tabs"].as_array_mut().unwrap();
+        tabs[1]
+            .as_table_mut()
+            .unwrap()
+            .insert("pane".into(), 1.into());
+        tabs[2]
+            .as_table_mut()
+            .unwrap()
+            .insert("pane".into(), i64::MAX.into());
+        let again = reopened(&project, &sessions, &table);
+        assert_eq!(
+            (again.pane_tabs(0), again.pane_tabs(1)),
+            (vec![0, 2], vec![1])
+        );
+        assert_eq!(again.shown_tab(1), Some(1));
+        // All the tabs of a pane gone: the pane closes.
+        fs::remove_file(project.join("b.txt")).unwrap();
+        let again = reopened(&project, &sessions, &table);
+        assert!(again.grid.is_none());
+        // A tree too deep for the parser breaks the file: it is kept aside, nothing panics.
+        let key = toml::Value::String(table.keys().next().unwrap().clone()).to_string();
+        let deep = format!("[{key}.panes{}]\n", ".Split.first".repeat(4000));
+        fs::write(&sessions, deep).unwrap();
+        let mut fresh = App::new(project.clone()).unwrap();
+        fresh.sessions = Some(sessions.clone());
+        fresh.restore_session().unwrap();
+        assert!(fresh.grid.is_none());
     }
 
     #[test]

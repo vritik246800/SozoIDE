@@ -14,7 +14,7 @@ use ratatui_image::{Resize, StatefulImage, protocol::StatefulProtocol};
 use crate::{
     app::{
         Action, App, DropZone, EntryAction, Focus, FolderCount, Keymap, Kind, PreviewRow, Regions,
-        SHOWN_ITEMS, SplitDirection, goal_names, grouped, human_size, video_areas,
+        SHOWN_ITEMS, goal_names, grouped, human_size, video_areas,
     },
     branding::ASCII_LOGO,
     editor::{MarkdownDocument, OpenFile, Row as MarkdownRow, file_icon, highlight_lines},
@@ -731,26 +731,15 @@ pub(super) fn render_tabs(
     regions.tab_bars[pane] = area;
 }
 
-/// The editor: one pane, or two when split (F19), each with its tabs above its file. With no
-/// file, the logo and the first keys sit in the middle of whatever space the panels leave.
+/// The editor: one pane, or a grid of them when split (F19), each with its tabs above its
+/// file. With no file, the logo and the first keys sit in the middle of whatever space the
+/// panels leave.
 pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regions, area: Rect) {
     let focused = app.focus == Focus::Editor;
-    let split = app
-        .split
-        .filter(|split| split.other < app.open_files.len() && app.active_tab.is_some());
-    let panes = match split {
-        Some(split) => {
-            let halves = [Constraint::Percentage(50), Constraint::Percentage(50)];
-            let [first, second] = match split.direction {
-                SplitDirection::Columns => Layout::horizontal(halves).areas(area),
-                SplitDirection::Rows => Layout::vertical(halves).areas(area),
-            };
-            vec![first, second]
-        }
-        None => vec![area],
-    };
+    let panes = app.pane_places(area);
+    let split = panes.len() > 1;
     let active_pane = app.active_pane();
-    for (pane, pane_area) in panes.into_iter().enumerate() {
+    for (pane, pane_area) in panes {
         let [tabs, body] =
             Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(pane_area);
         render_tabs(frame, app, regions, tabs, pane);
@@ -820,15 +809,11 @@ pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regi
             None => render_empty(frame, &app.keys, focused, body),
         }
     }
-    regions.editor_body = if split.is_some() {
-        area
-    } else {
-        regions.pane_bodies[0]
-    };
+    regions.editor_body = if split { area } else { regions.pane_bodies[0] };
     let body = regions.editor_body;
     super::debug::render_debug(frame, app, regions, body);
     if let Some(zone) = app.tab_drop_zone() {
-        render_drop_preview(frame, regions, zone);
+        render_drop_preview(frame, regions, zone, split);
     }
 }
 
@@ -871,8 +856,6 @@ fn render_empty(frame: &mut Frame, keys: &Keymap, focused: bool, area: Rect) {
     );
 }
 
-/// The half of the editor a dragged tab would take, all of it for the centre, or the pane
-/// that would take it.
 /// Where a panel held by its title would land (F39).
 pub(super) fn render_panel_drop(frame: &mut Frame, app: &App) {
     let Some((panel, target, zone)) = app
@@ -907,8 +890,15 @@ fn render_drop_box(frame: &mut Frame, area: Rect, title: &str) {
     );
 }
 
-fn render_drop_preview(frame: &mut Frame, regions: &Regions, zone: DropZone) {
-    let area = regions.editor_body;
+/// The half of the pane a dragged tab would take, the pane that would take it, or the whole
+/// editor for the centre of one that is not split (F19).
+fn render_drop_preview(
+    frame: &mut Frame,
+    regions: &Regions,
+    (pane, zone): (usize, DropZone),
+    split: bool,
+) {
+    let area = regions.pane_bodies[pane];
     let halves = [Constraint::Percentage(50), Constraint::Percentage(50)];
     let [left, right] = Layout::horizontal(halves).areas(area);
     let [top, bottom] = Layout::vertical(halves).areas(area);
@@ -917,8 +907,8 @@ fn render_drop_preview(frame: &mut Frame, regions: &Regions, zone: DropZone) {
         DropZone::Right => (right, " Split right "),
         DropZone::Top => (top, " Split up "),
         DropZone::Bottom => (bottom, " Split down "),
+        DropZone::Center if split => (regions.pane_areas[pane], " Move here "),
         DropZone::Center => (area, " Single editor "),
-        DropZone::Pane(pane) => (regions.pane_areas[pane], " Move here "),
     };
     render_drop_box(frame, target, title);
 }

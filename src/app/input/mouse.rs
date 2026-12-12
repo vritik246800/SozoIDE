@@ -391,10 +391,10 @@ impl App {
                         return;
                     };
                     if pane != self.active_pane()
-                        && let Some(split) = self.split
+                        && let Some(shown) = self.shown_tab(pane)
                     {
                         self.flush_active_file();
-                        self.select_tab(split.other);
+                        self.select_tab(shown);
                     }
                     let area = self.regions.pane_bodies[pane];
                     if let Some(index) = self.active_tab.filter(|index| {
@@ -603,20 +603,24 @@ impl App {
             MouseEventKind::Drag(crossterm::event::MouseButton::Left)
                 if self.drag.is_none() && self.tab_drag.is_some() =>
             {
-                let body = self.regions.editor_body;
                 let editor = !self.show_git && !self.show_database;
-                let pane = (0..2).find(|pane| contains(self.regions.pane_areas[*pane], point));
-                let several = self.open_files.len() > 1;
-                if let Some(drag) = &mut self.tab_drag {
-                    let from = self.open_files.get(drag.tab).map(|file| file.pane);
-                    drag.zone = match self.split {
-                        // Split: another pane takes the tab.
-                        Some(_) => pane
-                            .filter(|pane| editor && Some(*pane) != from)
-                            .map(DropZone::Pane),
-                        None => (editor && several && contains(body, point))
-                            .then(|| DropZone::at(body, point)),
+                let pane = (0..self.pane_count())
+                    .find(|pane| contains(self.regions.pane_areas[*pane], point))
+                    .filter(|_| editor);
+                // On a pane's text its edges split it; on its tab bar, its middle.
+                let zone = pane.map(|pane| {
+                    let body = self.regions.pane_bodies[pane];
+                    let zone = if contains(body, point) {
+                        DropZone::at(body, point)
+                    } else {
+                        DropZone::Center
                     };
+                    (pane, zone)
+                });
+                if let Some(drag) = self.tab_drag {
+                    let zone =
+                        zone.filter(|(pane, zone)| self.tab_drops_on(drag.tab, *pane, *zone));
+                    self.tab_drag = Some(TabDrag { zone, ..drag });
                 }
             }
             MouseEventKind::Drag(crossterm::event::MouseButton::Left)
@@ -665,9 +669,9 @@ impl App {
                     self.copy_terminal_selection();
                 }
                 if let Some(drag) = self.tab_drag.take()
-                    && let Some(zone) = drag.zone
+                    && let Some((pane, zone)) = drag.zone
                 {
-                    self.drop_tab(drag, zone);
+                    self.drop_tab(drag, pane, zone);
                 }
             }
             MouseEventKind::Moved if self.entry_menu.is_some() => self.menu_mouse(point),
@@ -724,7 +728,9 @@ impl App {
             };
             return;
         }
-        if let Some(pane) = (0..2).find(|pane| contains(self.regions.tab_bars[*pane], point)) {
+        if let Some(pane) =
+            (0..MAX_PANES).find(|pane| contains(self.regions.tab_bars[*pane], point))
+        {
             self.scroll_tabs(pane, !up);
         } else if self.show_database && contains(self.database.regions.area, point) {
             self.database.scroll(point, up, sideways);
@@ -774,7 +780,7 @@ impl App {
             }
             let file = &self.open_files[index];
             // A page of text scrolls first and turns at its top or its end (F21).
-            let height = self.regions.pane_bodies[file.pane.min(1)]
+            let height = self.regions.pane_bodies[file.pane.min(MAX_PANES - 1)]
                 .height
                 .saturating_sub(2);
             let turns = file.image.is_some()
@@ -849,7 +855,7 @@ impl App {
         let Some(index) = self.active_tab else {
             return;
         };
-        let pane = self.open_files[index].pane.min(1);
+        let pane = self.open_files[index].pane.min(MAX_PANES - 1);
         let [_, progress, _] = video_areas(self.regions.pane_bodies[pane]);
         if let Some(media) = self.open_files[index].media.as_mut()
             && let Some(video) = media.video()
@@ -1027,7 +1033,7 @@ impl App {
 
     /// The editor pane whose text is under `point`.
     pub(in crate::app) fn pane_under(&self, point: (u16, u16)) -> Option<usize> {
-        (0..2).find(|pane| contains(self.regions.pane_bodies[*pane], point))
+        (0..MAX_PANES).find(|pane| contains(self.regions.pane_bodies[*pane], point))
     }
 
     /// The file drawn under `point`, in either pane.

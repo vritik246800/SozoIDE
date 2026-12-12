@@ -144,8 +144,8 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
                     Fixed("Wheel on the tabs"),
                     "Scroll the tabs, or click < and >",
                 ),
-                (Fixed("Drag a tab"), "To an editor edge: split the editor"),
-                (Fixed(""), "To the other pane: move it there"),
+                (Fixed("Drag a tab"), "To a pane's edge: split that pane"),
+                (Fixed(""), "To the middle of another pane: move it there"),
             ],
         },
         HelpSection {
