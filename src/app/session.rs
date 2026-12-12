@@ -525,6 +525,27 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_tab_that_opens_no_new_tab_moves_no_other_cursor() {
+        // The same file twice (the two copies of Alt+S): the second opens no tab, and its
+        // cursor went to the tab opened before it.
+        let (_directory, project, sessions, mut table) = saved(&["a.txt", "b.txt"]);
+        for name in ["a.txt", "b.txt"] {
+            fs::write(project.join(name), "one\ntwo\nthree\n").unwrap();
+        }
+        let tabs = folder(&mut table)["tabs"].as_array_mut().unwrap();
+        tabs[1]
+            .as_table_mut()
+            .unwrap()
+            .insert("row".into(), 2.into());
+        let mut twin = tabs[0].clone();
+        twin.as_table_mut().unwrap().insert("pane".into(), 1.into());
+        tabs.push(twin);
+        let again = reopened(&project, &sessions, &table);
+        assert_eq!(again.open_files.len(), 2);
+        assert_eq!(again.open_files[1].cursor_row, 2, "b.txt keeps its cursor");
+    }
+
+    #[test]
     fn a_broken_or_too_deep_pane_tree_is_left_out() {
         use super::super::SplitDirection::Columns;
         let (_directory, project, sessions, table) = saved(&["a.txt", "b.txt", "c.txt"]);
