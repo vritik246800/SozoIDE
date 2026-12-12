@@ -12,3 +12,8 @@ retries = 0
 slow-timeout = { period = "60s" }
 # Every failure in one run, not just the first.
 fail-fast = false
+
+# The results as JUnit (target/nextest/ci/junit.xml): the CI turns each failure into an
+# annotation of the run, which the API gives even when the run's log does not open.
+[profile.ci.junit]
+path = "junit.xml"

@@ -42,6 +42,11 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
     panels.extend([
         bound(Action::SourceControl),
         bound(Action::Database),
+        bound(Action::Agents),
+        (
+            Fixed("Space / S / Del"),
+            "Agents on or off for the folder / stop / forget a note (Alt+A)",
+        ),
         (Fixed("Drag a divider"), "Resize the panels"),
         (Fixed("Mouse wheel"), "Scroll a panel or terminal history"),
         (
@@ -962,7 +967,7 @@ mod tests {
                 .starts_with("│ Ctrl+Q"),
             "{line}"
         );
-        assert_eq!(places.len(), 70, "69 commands and Database twice");
+        assert_eq!(places.len(), 71, "70 commands and Database twice");
         // `/` narrows Help to the rows with the text (TODO 2.3.5); nothing matches, nothing.
         let mut narrowed = KeyEditor {
             filter: Some("redo".into()),

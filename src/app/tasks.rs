@@ -316,7 +316,8 @@ impl App {
 
     /// The line goes to the bottom terminal, which opens with the focus.
     pub(super) fn type_command(&mut self, line: &str, status: String, task: bool) {
-        let line = match crate::run::typed(line, std::env::consts::OS) {
+        let os = std::env::consts::OS;
+        let line = match crate::run::typed(line, os, crate::terminal::powershell()) {
             Ok(line) => line,
             Err(why) => {
                 self.status = why;

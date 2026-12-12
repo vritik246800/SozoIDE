@@ -291,6 +291,20 @@ impl Terminals {
     }
 }
 
+/// Whether the terminals run PowerShell (Windows, F04): the lines SozoIDE types into them are
+/// `cmd.exe`'s, so they go through `cmd` (`run::typed`, R54). Never in the tests, whose
+/// terminals run `cmd.exe` (`plain_shell`).
+pub fn powershell() -> bool {
+    #[cfg(all(windows, not(test)))]
+    {
+        windows_shell() != "cmd.exe"
+    }
+    #[cfg(any(not(windows), test))]
+    {
+        false
+    }
+}
+
 /// The shell of the program that opened `sozo`, worked out once (F04, Q110).
 #[cfg(all(windows, not(test)))]
 fn windows_shell() -> &'static str {

@@ -173,6 +173,17 @@ impl App {
                     ));
                     return;
                 }
+                // A write that can never happen is refused now: its dialog never reads a path
+                // the agent made up (a device, a pipe, a file outside) on this thread.
+                if tool == "write_file"
+                    && let Err(why) = tools::text(&arguments, "path").and_then(|path| {
+                        tools::writable(&self.root, path, tools::text(&arguments, "content")?)
+                    })
+                {
+                    done(self, "refused");
+                    let _ = reply.send(Answer::refused(why));
+                    return;
+                }
                 if self.mcp.queue.len() >= QUEUE {
                     done(self, "refused: queue full");
                     let _ = reply.send(Answer::refused("Too many requests are waiting in SozoIDE"));
@@ -696,16 +707,18 @@ mod tests {
                 "request {index} went through"
             );
         }
-        // A write outside asked properly still waits for Enter, and then fails at the check.
-        let mut outside = ask(
-            &mut app,
-            "write_file",
-            &[("path", "../outside.txt"), ("content", "x")],
-            None,
-        );
-        assert!(outside.try_recv().is_err(), "it waits for Enter");
-        app.handle_key(key(KeyCode::Enter));
-        assert!(!outside.try_recv().unwrap().ok);
+        // A write outside, to a device or over a folder is refused at once: no dialog, and
+        // nothing of it read (a device would never end).
+        for path in ["../outside.txt", "/dev/zero", "/dev/stdin", "."] {
+            let mut outside = ask(
+                &mut app,
+                "write_file",
+                &[("path", path), ("content", "x")],
+                None,
+            );
+            assert!(!outside.try_recv().unwrap().ok, "{path}");
+            assert!(app.mcp.consent.is_none(), "{path} reached the dialog");
+        }
         assert!(
             !project
                 .path()

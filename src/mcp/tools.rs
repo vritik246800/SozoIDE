@@ -238,19 +238,32 @@ pub fn effect(
                 .get("content")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let full = root.join(path);
-            let before = std::fs::read_to_string(&full).ok();
+            // Read only once checked, and never more than a file's limit: the path is the
+            // agent's, and this runs where the keys are handled.
+            let full = writable(root, path, content).ok();
+            let size = full
+                .as_ref()
+                .and_then(|full| std::fs::metadata(full).ok())
+                .map(|data| data.len());
+            let before = full
+                .filter(|_| size.is_some_and(|size| size <= super::resources::MAX_FILE))
+                .and_then(|full| std::fs::read_to_string(full).ok());
             rows.push(("File", path.to_owned()));
             rows.push((
                 "Change",
-                match &before {
-                    Some(before) => format!(
+                match (&before, size) {
+                    (Some(before), _) => format!(
                         "replaces {} lines with {} lines ({} bytes)",
                         before.lines().count(),
                         content.lines().count(),
                         content.len()
                     ),
-                    None => format!(
+                    (None, Some(size)) => format!(
+                        "replaces a file of {size} bytes with {} lines ({} bytes)",
+                        content.lines().count(),
+                        content.len()
+                    ),
+                    (None, None) => format!(
                         "new file, {} lines ({} bytes)",
                         content.lines().count(),
                         content.len()
@@ -302,8 +315,10 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 
-/// Writes `content` to `relative`, checked again against the project at the moment of writing.
-pub fn write(root: &Path, relative: &str, content: &str) -> Result<PathBuf, String> {
+/// Where `write_file` may put `content`, or why not: inside the project, no secret, at most
+/// `MAX_FILE`, and over nothing but a plain file (never a folder, a pipe or a device). Checked
+/// when the request comes, before its dialog reads anything, and again at the moment of writing.
+pub fn writable(root: &Path, relative: &str, content: &str) -> Result<PathBuf, String> {
     if content.len() > super::resources::MAX_FILE as usize {
         return Err(format!(
             "Refused: over {} bytes",
@@ -311,9 +326,16 @@ pub fn write(root: &Path, relative: &str, content: &str) -> Result<PathBuf, Stri
         ));
     }
     let path = super::resources::inside(root, relative)?;
-    if path.is_dir() {
-        return Err(format!("{relative} is a folder"));
+    match std::fs::metadata(&path) {
+        Ok(data) if data.is_dir() => Err(format!("{relative} is a folder")),
+        Ok(data) if !data.is_file() => Err(format!("Refused: {relative} is not a plain file")),
+        _ => Ok(path),
     }
+}
+
+/// Writes `content` to `relative`, checked again against the project at the moment of writing.
+pub fn write(root: &Path, relative: &str, content: &str) -> Result<PathBuf, String> {
+    let path = writable(root, relative, content)?;
     std::fs::write(&path, content).map_err(|error| format!("{relative}: {error}"))?;
     Ok(path)
 }
@@ -382,6 +404,21 @@ mod tests {
         }
         assert!(write(root, "big.txt", &"a".repeat(300 * 1024)).is_err());
         assert!(!root.join("big.txt").exists());
+        // A pipe of the project is no file to write over: writing it would wait forever.
+        #[cfg(unix)]
+        {
+            assert!(
+                Command::new("mkfifo")
+                    .arg(root.join("pipe"))
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            let error = writable(root, "pipe", "x").unwrap_err();
+            assert!(error.contains("not a plain file"), "{error}");
+            let rows = effect(root, "write_file", &arguments(&[("path", "pipe")]));
+            assert!(rows.iter().any(|(_, value)| value.contains("new file")));
+        }
     }
 
     #[test]

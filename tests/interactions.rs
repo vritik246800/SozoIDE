@@ -87,6 +87,9 @@ impl Session {
         session.wait("Starting...");
         session.send(b" ");
         session.wait("main.rs");
+        // The panels come in with an animation, and Windows starts slower: a click before the
+        // screen rests lands where the row is not yet (C.9).
+        session.wait_still();
         session
     }
 
@@ -100,6 +103,36 @@ impl Session {
 
     fn wait(&self, expected: &str) {
         wait_for_output(&self.output, expected);
+    }
+
+    /// Until the screen stops changing: never a fixed time (`CLAUDE.md` §6.8).
+    fn wait_still(&self) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut before = rendered_output(&self.output);
+        loop {
+            thread::sleep(Duration::from_millis(150));
+            let now = rendered_output(&self.output);
+            if now == before {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the screen never came to rest:\n{now}"
+            );
+            before = now;
+        }
+    }
+
+    /// A left click on `text` where it is on the screen, not where it was on another system.
+    fn click_on(&self, text: &str) {
+        let (row, column) = locate(&self.output, text).unwrap_or_else(|| {
+            panic!(
+                "{text:?} is not on screen:\n{}",
+                rendered_output(&self.output)
+            )
+        });
+        let (x, y) = (column + 1, row + 1);
+        self.send(format!("\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m").as_bytes());
     }
 
     /// Ctrl+Q, and the program ends well.
@@ -141,9 +174,9 @@ fn keyboard_mouse_tabs_and_panels_work_in_a_real_pty() {
     let (output, send) = (&sozo.output, |bytes: &[u8]| sozo.send(bytes));
 
     // Mouse: open two files, select the first tab and close the second tab.
-    send(b"\x1b[<0;3;3M\x1b[<0;3;3m");
+    sozo.click_on("main.rs");
     wait_for_output(output, "FIRST_FILE_MARK");
-    send(b"\x1b[<0;3;4M\x1b[<0;3;4m");
+    sozo.click_on("other.rs");
     wait_for_output(output, "OTHER_FILE_MARK");
     send(b"\x1b[<0;35;2M\x1b[<0;35;2m");
     send(b"\x1b[<0;59;2M\x1b[<0;59;2m");
@@ -203,7 +236,7 @@ fn keyboard_mouse_tabs_and_panels_work_in_a_real_pty() {
 fn typing_before_i_changes_nothing_in_a_real_pty() {
     let project = project();
     let sozo = Session::start(project.path());
-    sozo.send(b"\x1b[<0;3;3M\x1b[<0;3;3m");
+    sozo.click_on("main.rs");
     sozo.wait(" VIEW ");
     // Keys that type, delete, paste and undo, before `I`: the file stays as it was.
     sozo.send(b"xyz\r\x7f\x16\x1a");
@@ -253,4 +286,26 @@ fn rendered_output(output: &Arc<Mutex<Vec<u8>>>) -> String {
     let mut parser = vt100::Parser::new(42, 150, 0);
     parser.process(&data);
     parser.screen().contents()
+}
+
+/// Row and column (from 0) of `text` on the screen, cell by cell (an icon is one cell).
+fn locate(output: &Arc<Mutex<Vec<u8>>>, text: &str) -> Option<(usize, usize)> {
+    let data = output.lock().unwrap().clone();
+    let mut parser = vt100::Parser::new(42, 150, 0);
+    parser.process(&data);
+    let screen = parser.screen();
+    let wanted: Vec<char> = text.chars().collect();
+    (0..42).find_map(|row| {
+        let line: Vec<char> = (0..150)
+            .map(|column| {
+                screen
+                    .cell(row, column)
+                    .and_then(|cell| cell.contents().chars().next())
+                    .unwrap_or(' ')
+            })
+            .collect();
+        line.windows(wanted.len())
+            .position(|window| window == wanted)
+            .map(|column| (usize::from(row), column))
+    })
 }

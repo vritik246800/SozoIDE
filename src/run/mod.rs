@@ -433,12 +433,24 @@ pub fn task_line(
 /// editor of the shell, where a control character in a file or folder name is a key (Ctrl+U
 /// would erase what came before it, a line break would run the rest), and `cmd.exe` expands
 /// `%NAME%` even inside quotes.
-pub fn typed(line: &str, os: &str) -> Result<String, String> {
+///
+/// The lines are `cmd.exe`'s on Windows (`&&`, `if not exist`, a quoted program). When the
+/// terminals run PowerShell (F04, Q110), the line goes to `cmd` after `--%`, which stops
+/// PowerShell's own parsing: a quoted program runs instead of being printed, and a `$(…)` or a
+/// backtick in a file name is never PowerShell's to expand (R54). A `|` would end the `--%` and
+/// hand the rest to PowerShell: such a line is not typed there.
+pub fn typed(line: &str, os: &str, powershell: bool) -> Result<String, String> {
     if line.chars().any(char::is_control) {
         return Err("Not run: a file or folder name has a control character".into());
     }
     if os == "windows" && line.contains('%') {
         return Err("Not run: cmd.exe would expand the % in a file or folder name".into());
+    }
+    if powershell {
+        if line.contains('|') {
+            return Err("Not run: PowerShell would take the | of this command for its own".into());
+        }
+        return Ok(format!("cmd /d /s /c --% \"{line}\"\r"));
     }
     Ok(format!("{line}\r"))
 }
@@ -727,13 +739,68 @@ mod tests {
             "a\0b",
         ] {
             let line = shell_line(&["echo".into(), name.to_string()], "linux");
-            assert!(typed(&line, "linux").is_err(), "{name:?}");
-            assert!(typed(&line, "windows").is_err(), "{name:?}");
+            assert!(typed(&line, "linux", false).is_err(), "{name:?}");
+            assert!(typed(&line, "windows", false).is_err(), "{name:?}");
+            assert!(typed(&line, "windows", true).is_err(), "{name:?}");
         }
         let line = shell_line(&["echo".into(), "%USERPROFILE%".into()], "windows");
-        assert!(typed(&line, "windows").is_err());
-        assert_eq!(typed("echo '100%'", "linux").unwrap(), "echo '100%'\r");
-        assert_eq!(typed("cargo build", "windows").unwrap(), "cargo build\r");
+        assert!(typed(&line, "windows", false).is_err());
+        assert!(typed(&line, "windows", true).is_err());
+        assert_eq!(
+            typed("echo '100%'", "linux", false).unwrap(),
+            "echo '100%'\r"
+        );
+        assert_eq!(
+            typed("cargo build", "windows", false).unwrap(),
+            "cargo build\r"
+        );
+    }
+
+    /// In a PowerShell terminal (Windows, R54) the line is cmd's, after `--%`: the quoted program
+    /// runs instead of being printed, and a `$(…)` in a file name is never PowerShell's to run.
+    #[test]
+    fn a_line_typed_into_powershell_runs_in_cmd_and_expands_nothing() {
+        let line = "\"C:\\a b\\x$(calc).bat\" && echo `done";
+        assert_eq!(
+            typed(line, "windows", true).unwrap(),
+            "cmd /d /s /c --% \"\"C:\\a b\\x$(calc).bat\" && echo `done\"\r"
+        );
+        assert_eq!(typed(line, "windows", false).unwrap(), format!("{line}\r"));
+        assert!(typed("cargo test | more", "windows", true).is_err());
+        assert!(typed("echo %PATH%", "windows", true).is_err());
+        #[cfg(windows)]
+        {
+            // As a person types them into Windows PowerShell, the stricter of the two.
+            use std::io::Write;
+            let folder = tempfile::tempdir().unwrap();
+            let place = folder.path().join("a b");
+            std::fs::create_dir(&place).unwrap();
+            let hello = place.join("hello.bat");
+            std::fs::write(&hello, "@echo SOZO_BAT_RAN\r\n").unwrap();
+            let named = place.join("x$(Write-Output SOZO_INJECTED).bat");
+            std::fs::write(&named, "@echo SOZO_NAME_SAFE\r\n").unwrap();
+            let mut text = String::new();
+            for file in [&hello, &named] {
+                let line = command(file, folder.path(), "windows", |_| true, folder.path());
+                text.push_str(&typed(&line.unwrap(), "windows", true).unwrap());
+                text.push('\n');
+            }
+            let mut shell = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", "-"])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut input = shell.stdin.take().unwrap();
+            input.write_all(text.as_bytes()).unwrap();
+            drop(input);
+            let output = shell.wait_with_output().unwrap();
+            let said = String::from_utf8_lossy(&output.stdout);
+            assert!(said.contains("SOZO_BAT_RAN"), "{said}");
+            assert!(said.contains("SOZO_NAME_SAFE"), "{said}");
+            assert!(!said.contains("SOZO_INJECTED"), "{said}");
+        }
     }
 
     #[test]

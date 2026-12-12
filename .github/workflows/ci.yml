@@ -39,6 +39,15 @@ jobs:
       # retry (profile `ci` of .config/nextest.toml). Into ~/.cargo/bin, which the cache keeps.
       - run: cargo install --locked cargo-nextest@0.9.152
       - run: cargo nextest run --profile ci
+      # Each failed test by name, as an annotation of the run: the API gives the annotations of
+      # a public repository even when the run's log does not open.
+      - if: failure()
+        shell: bash
+        run: |
+          report=target/nextest/ci/junit.xml
+          if [ -f "$report" ]; then
+            awk -F'"' '/<testcase /{name=$2} /<failure/{print "::error::Failed " name ": " substr($2, 1, 300)}' "$report"
+          fi
       # What only a release build does: the first start and an update refused by its checksum.
       - if: runner.os != 'Windows'
         run: cargo test --release --test first_start

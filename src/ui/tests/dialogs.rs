@@ -894,3 +894,58 @@ fn the_report_dialog_shows_what_leaves_and_where_at_80x24() {
         assert!(screen.contains("Enter sends"), "{screen}");
     }
 }
+
+/// Help lists the key that starts editing, the diagram viewer's keys and the Agents panel's
+/// (TODO 1.2.1, 2.2.1, 7.3.1): the two commands are rows a click changes (F29).
+#[test]
+fn help_lists_edit_mode_the_diagram_keys_and_the_agents_panel() {
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
+    let mut app = App::new(PathBuf::from(env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(160, 50)).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    settle(&mut app);
+    let mut text = String::new();
+    let mut clickable = Vec::new();
+    for scroll in (0..200).step_by(10) {
+        app.overlay_scroll = scroll;
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        text.push_str(&buffer_text(&terminal));
+        clickable.extend(app.regions.help_keys.iter().map(|(action, _)| *action));
+    }
+    for part in [
+        "MCP servers and AI agents",
+        "forget a note (Alt+A)",
+        "Back to reading (VIEW)",
+        "Diagrams",
+        "Show all",
+        "Its code, or the drawing again",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+    for action in [Action::EditMode, Action::Agents] {
+        assert!(
+            clickable.contains(&action),
+            "{action:?} is not a row to click"
+        );
+    }
+    // A click on the Agents row waits for its new keys.
+    app.overlay_scroll = 0;
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    let (_, area) = app
+        .regions
+        .help_keys
+        .iter()
+        .find(|(action, _)| *action == Action::Agents)
+        .copied()
+        .expect("the Agents row is on the first page");
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: area.x + 2,
+        row: area.y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert!(app.key_editor.capturing);
+    assert_eq!(app.key_editor.selected, Some(Action::Agents));
+}

@@ -19,8 +19,10 @@ fn help_and_version_are_available_without_starting_the_ui() {
     );
 }
 
-/// The same `--version` in a real terminal, by `expectrl` (Q117): the line, then exit code 0 —
-/// a pseudo-terminal on macOS and Linux, ConPTY on Windows (TODO 0.4.4).
+/// The same `--version` in a real terminal, by `expectrl` (Q117): the line, then exit code 0.
+/// Not on Windows: through ConPTY the line of a program that ends at once never reached
+/// `expectrl` on the runner (E100); `assert_cmd` above checks it there.
+#[cfg(unix)]
 #[test]
 fn the_version_prints_the_same_in_a_real_terminal() {
     use expectrl::{Expect, Session};
@@ -31,15 +33,9 @@ fn the_version_prints_the_same_in_a_real_terminal() {
     session
         .expect(format!("sozo {}", env!("CARGO_PKG_VERSION")).as_str())
         .unwrap();
-    #[cfg(unix)]
-    {
-        session.expect(expectrl::Eof).unwrap();
-        let status = session.get_process().wait().unwrap();
-        assert!(format!("{status:?}").ends_with(", 0)"), "{status:?}");
-    }
-    // ConPTY keeps the output open until the console closes: the exit code, not the end.
-    #[cfg(windows)]
-    assert_eq!(session.get_process().wait(Some(10_000)).unwrap(), 0);
+    session.expect(expectrl::Eof).unwrap();
+    let status = session.get_process().wait().unwrap();
+    assert!(format!("{status:?}").ends_with(", 0)"), "{status:?}");
 }
 
 #[test]
