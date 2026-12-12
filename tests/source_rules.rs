@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 /// The programs each file starts, outside its tests: the table of `SECURITY.md` §10.3. A new
 /// `Command::new` goes there first, with where its arguments come from, its time limit and
 /// its input, and then here.
-const PROGRAMS: [(&str, usize); 13] = [
+const PROGRAMS: [(&str, usize); 14] = [
     ("src/app/marks.rs", 3),
     ("src/app/mod.rs", 5),
+    ("src/budgets.rs", 1),
     ("src/debug/mod.rs", 6),
     ("src/git/operations.rs", 1),
     ("src/lsp/client.rs", 1),

@@ -78,15 +78,14 @@ fn what_a_person_feels_stays_within_its_budget() {
             .unwrap();
         }
     }
-    // The first frame: the app made and drawn once.
+    // The first frame: the median of five fresh processes (E89).
     let factor = slower();
-    let started = Instant::now();
+    within("first frame", first_frame(root), BUDGETS.1, factor);
     let mut app = App::new(root.to_path_buf()).unwrap();
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
     terminal
         .draw(|frame| crate::ui::draw(frame, &mut app))
         .unwrap();
-    within("first frame", started.elapsed(), BUDGETS.1, factor);
     // Opening 20 000 lines.
     let factor = slower();
     let started = Instant::now();
@@ -122,4 +121,51 @@ fn what_a_person_feels_stays_within_its_budget() {
     }
     assert!(search.matches.len() >= crate::editor::MAX_MATCHES.min(10_000));
     within("search 10 000 files", started.elapsed(), BUDGETS.4, factor);
+}
+
+/// The first frame of a fresh process, the way a person meets it (the tables made on first use
+/// on the way): this test binary run again for only that, five times, and the median taken. One
+/// sample alone failed right after the tests that start shells, at three times its usual time,
+/// while the machine settled (E89).
+#[cfg(feature = "budgets")]
+fn first_frame(root: &std::path::Path) -> Duration {
+    let mut times: Vec<Duration> = (0..5)
+        .map(|_| {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "budgets::one_first_frame", "--nocapture"])
+                .arg("--test-threads=1")
+                .env(FIRST_FRAME_ROOT, root)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            let micros = text
+                .lines()
+                .find_map(|line| Some(line.split_once("first frame us=")?.1))
+                .unwrap_or_else(|| panic!("no first frame in the child's output: {text}"));
+            Duration::from_micros(micros.trim().parse().unwrap())
+        })
+        .collect();
+    times.sort();
+    times[times.len() / 2]
+}
+
+/// The folder of [`first_frame`]: set only in the processes it starts.
+#[cfg(feature = "budgets")]
+const FIRST_FRAME_ROOT: &str = "SOZO_BUDGET_FIRST_FRAME";
+
+/// One first frame, timed in its own process by [`first_frame`]; run alone it has nothing to do.
+#[cfg(feature = "budgets")]
+#[test]
+fn one_first_frame() {
+    let Some(root) = std::env::var_os(FIRST_FRAME_ROOT) else {
+        return;
+    };
+    let started = Instant::now();
+    let mut app = App::new(root.into()).unwrap();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+    terminal
+        .draw(|frame| crate::ui::draw(frame, &mut app))
+        .unwrap();
+    println!("first frame us={}", started.elapsed().as_micros());
 }

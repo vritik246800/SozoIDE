@@ -1,20 +1,40 @@
 use std::process::Command;
 
+/// `sozo` run as a program by `assert_cmd` (Q117): exit code and output checked.
+fn sozo() -> assert_cmd::Command {
+    assert_cmd::cargo::cargo_bin_cmd!("sozo")
+}
+
 #[test]
 fn help_and_version_are_available_without_starting_the_ui() {
-    let binary = env!("CARGO_BIN_EXE_sozo");
-    let help = Command::new(binary).arg("--help").output().unwrap();
-    assert!(help.status.success());
-    let help = String::from_utf8(help.stdout).unwrap();
+    let help = sozo().arg("--help").assert().success();
+    let help = String::from_utf8_lossy(&help.get_output().stdout).into_owned();
     assert!(help.contains("Usage: sozo [DIRECTORY | FILE[:LINE[:COLUMN]]]"));
     assert!(help.contains("Defaults to the current directory"));
 
-    let version = Command::new(binary).arg("--version").output().unwrap();
-    assert!(version.status.success());
+    let version = sozo().arg("--version").assert().success();
     assert_eq!(
-        String::from_utf8(version.stdout).unwrap().trim(),
+        String::from_utf8_lossy(&version.get_output().stdout).trim(),
         format!("sozo {}", env!("CARGO_PKG_VERSION"))
     );
+}
+
+/// The same `--version` in a real terminal, by `expectrl` (Q117): the line, then the end of
+/// the output, then exit code 0. Unix only until the Windows runners prove ConPTY (TODO 0.4.4).
+#[cfg(unix)]
+#[test]
+fn the_version_prints_the_same_in_a_real_terminal() {
+    use expectrl::{Eof, Expect, Session};
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sozo"));
+    command.arg("--version");
+    let mut session = Session::spawn(command).unwrap();
+    session.set_expect_timeout(Some(std::time::Duration::from_secs(10)));
+    session
+        .expect(format!("sozo {}", env!("CARGO_PKG_VERSION")).as_str())
+        .unwrap();
+    session.expect(Eof).unwrap();
+    let status = session.get_process().wait().unwrap();
+    assert!(format!("{status:?}").ends_with(", 0)"), "{status:?}");
 }
 
 #[test]
@@ -48,12 +68,13 @@ fn diagnose_completions_and_the_manual_print_and_leave() {
 
 #[test]
 fn rejects_a_missing_directory() {
-    let output = Command::new(env!("CARGO_BIN_EXE_sozo"))
+    let output = sozo()
         .arg("a-directory-that-does-not-exist-sozo")
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("Could not open directory"));
+        .assert()
+        .failure();
+    assert!(
+        String::from_utf8_lossy(&output.get_output().stderr).contains("Could not open directory")
+    );
 }
 
 /// A folder of fake commands for `packaging/install-tools.sh`: this is a Linux with `apt-get`

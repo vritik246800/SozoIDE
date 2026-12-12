@@ -472,6 +472,8 @@ cargo test --release --test first_start   # macOS and Linux: what only a release
 bash packaging/security-check.sh           # secrets, local files, workflows, cargo audit, npm audit
 ```
 
+The tests also run with [cargo-nextest](https://nexte.st), each in its own process and never retried (`.config/nextest.toml`): `cargo install --root target/tools --locked cargo-nextest`, then `PATH="$PWD/target/tools/bin:$PATH" cargo nextest run`. Drawn screens are checked against reviewed snapshots in `src/ui/tests/snapshots/` ([insta](https://insta.rs)): when a screen changes on purpose, review the new snapshot with `cargo insta review` before it goes in.
+
 `security-check.sh` uses `cargo-audit` when it is installed (`cargo install --root target/tools --locked cargo-audit`). The advisories that cannot be fixed yet are listed, each with its reason, in `.cargo/audit.toml`. CI runs the same commands on every pull request and every Monday.
 
 ### Native packages

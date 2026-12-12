@@ -247,3 +247,42 @@ fn the_explorer_marks_changed_files_and_the_folders_above_them() {
     assert!(end <= usize::from(explorer.right() - 3), "{text}");
     assert_eq!(buffer[(explorer.right() - 2, y)].symbol(), "U");
 }
+
+/// The Explorer with its right-click menu, as a person reviewed it (`insta`, Q117): a drawing
+/// that changes shows the old and the new screen side by side in `cargo insta review`.
+#[test]
+fn the_explorer_and_its_menu_look_as_reviewed() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    let directory = tempfile::tempdir().unwrap();
+    // A fixed name: the temporary folder's own name changes on each run.
+    let root = directory.path().join("orbit");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src").join("main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(root.join("README.md"), "# Orbit\n").unwrap();
+    let mut app = App::new(root).unwrap();
+    app.show_explorer = true;
+    settle(&mut app);
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    let explorer = app.regions.explorer;
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: explorer.x + 2,
+        row: explorer.y + 2,
+        modifiers: crossterm::event::KeyModifiers::NONE,
+    });
+    settle(&mut app);
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    // The Explorer and the menu over its right border: the header (the temporary path) and
+    // the key hints (fn+F1 on macOS) differ from one machine to another.
+    let buffer = terminal.backend().buffer();
+    let area = Rect {
+        width: explorer.width + 1,
+        ..explorer
+    };
+    let screen = (area.y..area.bottom())
+        .map(|y| cut(buffer, y, area).trim_end().to_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    insta::assert_snapshot!(screen);
+}

@@ -74,6 +74,12 @@ nerd_fonts = "0.1.9"
 tempfile = "3.23"
 # Property tests of the parsers (TODO 6.1.3, Q95): any input, never a panic.
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+# Snapshots of drawn screens, reviewed with `cargo insta review` (Q117).
+insta = { version = "=1.49.0", default-features = false }
+# The `sozo` program run with its arguments, its output and exit code checked (Q117).
+assert_cmd = "=2.2.2"
+# Line by line conversations with the CLI in a real terminal (Q117).
+expectrl = "=0.9.0"
 
 [profile.release]
 lto = "thin"

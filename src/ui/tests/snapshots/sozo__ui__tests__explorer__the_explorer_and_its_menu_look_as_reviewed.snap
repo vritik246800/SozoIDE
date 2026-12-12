@@ -1,0 +1,26 @@
+---
+source: src/ui/tests/explorer.rs
+expression: screen
+---
+╭  orbit ─────────+f +d ⟳ ⊟ ╮│
+│▸  src                     ││
+│ ╭──────────────────────────╮│
+│ │ New File                 ││
+│ │ New Folder               ││
+│ │ Cut                      ││
+│ │ Copy                     ││
+│ │ Duplicate                ││
+│ │ Rename                   ││
+│ │ Delete                   ││
+│ │ Copy Path                ││
+│ │ Copy Relative Path       ││
+│ │ Reveal in File Manager   ││
+│ │ Properties               ││
+│ ╰──────────────────────────╯│
+│                            ││
+│                            ││
+│                            ││
+│                            ││
+│                            ││
+│                            ││
+╰────────────────────────────╯│

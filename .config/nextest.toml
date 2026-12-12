@@ -1,0 +1,14 @@
+# cargo-nextest (Q117): `cargo nextest run` runs each test in its own process.
+# Never retries: a test that passes only on a second try is a flaky test, and a flaky test is
+# an error to fix, not to hide (CLAUDE.md §6.8).
+
+[profile.default]
+retries = 0
+# Says which tests are slow; never stops one (the terminal tests wait for real programs).
+slow-timeout = { period = "60s" }
+
+[profile.ci]
+retries = 0
+slow-timeout = { period = "60s" }
+# Every failure in one run, not just the first.
+fail-fast = false
