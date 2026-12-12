@@ -181,6 +181,11 @@ impl Home {
 }
 
 impl Sozo {
+    /// The process of the app, to ask the system about it.
+    pub fn pid(&self) -> Option<u32> {
+        self.child.process_id()
+    }
+
     pub fn send(&self, bytes: impl AsRef<[u8]>) {
         let mut writer = self.writer.lock().unwrap();
         writer.write_all(bytes.as_ref()).unwrap();

@@ -276,7 +276,10 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     overlays::render_disk_prompt(frame, app, area);
     // A command waiting for Enter and the project choice go over Help too (F32, F33).
     overlays::render_choice(frame, app, area);
+    // The Agents panel under the command dialog it opens; an AI CLI's request over all (F56).
+    overlays::render_agents(frame, app, area);
     overlays::render_confirm(frame, app, area);
+    overlays::render_consent(frame, app, area);
     if app.splash_visible {
         render_splash(frame, area, &app.motion);
     }

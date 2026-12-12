@@ -17,6 +17,7 @@ use crate::{
     update::{Notes, UpdateState, Updater, Welcome, deps, notes_since},
 };
 
+mod agents;
 mod archive;
 mod arrange;
 mod blame;
@@ -31,6 +32,7 @@ mod intellisense;
 mod keys;
 mod layout;
 mod marks;
+mod mcp;
 mod modal;
 mod motion;
 mod report;
@@ -41,6 +43,7 @@ mod tasks;
 mod tools;
 mod tree;
 
+pub use agents::folder_name as agents_folder;
 pub use archive::{ArchiveDialog, ArchiveStep};
 pub use code::{ActionMenu, EditPreview, RenameBox};
 pub use debugging::{DebugConfirm, DebugInput, DebugInputKind, DebugTarget};
@@ -59,6 +62,9 @@ pub use layout::{
     DropZone, Focus, NotesFilter, Overlay, Panel, PanelDrag, Regions, Split, SplitDirection,
     TabBar, TerminalSelection, Tile, video_areas,
 };
+pub use mcp::{Item as McpItem, ServerState};
+#[cfg(test)]
+pub use mcp::{Pending, ServerView};
 #[cfg(test)]
 pub use modal::modal_for_tests;
 pub(crate) use motion::AppMotion;
@@ -322,6 +328,8 @@ pub struct App {
     pub modal: modal::Modal,
     /// The diagram in the viewer (F49).
     pub diagram_view: Option<diagram::DiagramFocus>,
+    /// The MCP layer and the agents: servers, bridge, requests, consent, panel (F55, F56).
+    pub mcp: mcp::Mcp,
 }
 
 impl App {
@@ -337,6 +345,7 @@ impl App {
         // Without the tmux it needs, the terminals are the plain ones (F38).
         let tmux = settings && updater.tmux() && deps::tmux_usable();
         let sessions = |panel| tmux.then(|| tmux_prefix(&root, panel));
+        let mcp = mcp::Mcp::new(splash && !cfg!(test)); // Before the terminals: they get its bridge.
         let bottom_terminal = Terminals::new(&root, 1, sessions("bottom"));
         let right_terminal = Terminals::new(&root, RIGHT_TERMINALS, sessions("right"));
         let keys_path = keys::keys_path();
@@ -499,6 +508,7 @@ impl App {
             setup: None,
             modal: modal::Modal::new(crate::settings::get().modal_editing && !cfg!(test)),
             diagram_view: None,
+            mcp,
         };
         app.refresh_entries()?;
         app.restore_session()?;
@@ -608,6 +618,7 @@ impl App {
         self.database.tick_at(now);
         self.git.tick_at(now);
         self.panel_requests();
+        self.tick_mcp();
         self.sync_twins();
         self.tick_update();
     }
@@ -920,26 +931,6 @@ impl App {
             (Panel::RightTerminal, false) => self.right_terminal_height = value,
             (Panel::BottomTerminal, true) => self.bottom_terminal_width = value,
             (Panel::BottomTerminal, false) => self.bottom_terminal_height = value,
-        }
-    }
-
-    /// The text programs in the terminals put on the clipboard (OSC 52, F37).
-    fn tick_terminal_clipboard(&mut self) {
-        let copied = [&mut self.bottom_terminal, &mut self.right_terminal]
-            .into_iter()
-            .flat_map(Terminals::take_copied)
-            .collect::<Vec<_>>();
-        for text in copied {
-            self.copy(text);
-        }
-    }
-
-    /// The terminals of the panel `focus` names.
-    pub fn terminals(&mut self, focus: Focus) -> &mut Terminals {
-        if focus == Focus::RightTerminal {
-            &mut self.right_terminal
-        } else {
-            &mut self.bottom_terminal
         }
     }
 

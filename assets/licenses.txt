@@ -116,6 +116,7 @@ dirs-sys 0.5.0 MIT OR Apache-2.0
 displaydoc 0.2.7 MIT OR Apache-2.0
 document-features 0.2.12 MIT OR Apache-2.0
 downcast-rs 1.2.1 MIT/Apache-2.0
+dyn-clone 1.0.20 MIT OR Apache-2.0
 ecb 0.1.2 MIT
 either 1.19.0 MIT OR Apache-2.0
 encoding_rs 0.8.42 (Apache-2.0 OR MIT) AND BSD-3-Clause
@@ -152,8 +153,10 @@ foldhash 0.2.0 Zlib
 font-types 0.12.7 MIT OR Apache-2.0
 form_urlencoded 1.2.3 MIT OR Apache-2.0
 funty 2.0.0 MIT
+futures 0.3.34 MIT OR Apache-2.0
 futures-channel 0.3.34 MIT OR Apache-2.0
 futures-core 0.3.34 MIT OR Apache-2.0
+futures-executor 0.3.34 MIT OR Apache-2.0
 futures-io 0.3.34 MIT OR Apache-2.0
 futures-lite 2.6.1 Apache-2.0 OR MIT
 futures-macro 0.3.34 MIT OR Apache-2.0
@@ -216,6 +219,9 @@ insta 1.49.0 Apache-2.0
 instability 0.3.14 MIT
 itertools 0.14.0 MIT OR Apache-2.0
 itoa 1.0.18 MIT OR Apache-2.0
+jiff 1.1.0 Unlicense OR MIT
+jiff-core 1.1.0 Unlicense OR MIT
+jiff-static 1.1.0 Unlicense OR MIT
 jobserver 0.1.35 MIT OR Apache-2.0
 js-sys 0.3.107 MIT OR Apache-2.0
 kasuari 0.4.13 MIT OR Apache-2.0
@@ -295,6 +301,7 @@ palette_math 0.7.7 MIT OR Apache-2.0
 parking 2.2.1 Apache-2.0 OR MIT
 parking_lot 0.12.5 MIT OR Apache-2.0
 parking_lot_core 0.9.12 MIT OR Apache-2.0
+pastey 0.2.3 MIT OR Apache-2.0
 pdf-extract 0.12.1 MIT
 peniko 0.6.1 Apache-2.0 OR MIT
 percent-encoding 2.3.2 MIT OR Apache-2.0
@@ -322,6 +329,7 @@ polling 3.11.0 Apache-2.0 OR MIT
 polycool 0.4.0 MIT OR Apache-2.0
 pom 1.1.0 MIT
 portable-atomic 1.15.0 Apache-2.0 OR MIT
+portable-atomic-util 0.2.8 Apache-2.0 OR MIT
 portable-pty 0.9.0 MIT
 postgres-protocol 0.6.12 MIT OR Apache-2.0
 postgres-types 0.2.14 MIT OR Apache-2.0
@@ -375,6 +383,7 @@ regex-syntax 0.8.11 MIT OR Apache-2.0
 resvg 0.49.0 Apache-2.0 OR MIT
 rgb 0.8.53 MIT
 ring 0.17.14 Apache-2.0 AND ISC
+rmcp 3.12.1 Apache-2.0
 roxmltree 0.21.2 MIT OR Apache-2.0
 rsqlite-vfs 0.2.0 MIT
 rusqlite 0.41.1 MIT
@@ -390,6 +399,8 @@ ryu 1.0.23 Apache-2.0 OR BSL-1.0
 safe_arch 1.2.0 Zlib OR Apache-2.0 OR MIT
 same-file 1.0.6 Unlicense/MIT
 saturating 0.1.0 MIT
+schemars 1.2.3 MIT
+schemars_derive 1.2.3 MIT
 scopeguard 1.2.0 MIT OR Apache-2.0
 secret-service 4.0.0 MIT OR Apache-2.0
 security-framework 2.11.1 MIT OR Apache-2.0
@@ -399,6 +410,7 @@ semver 1.0.28 MIT OR Apache-2.0
 serde 1.0.230 MIT OR Apache-2.0
 serde_core 1.0.230 MIT OR Apache-2.0
 serde_derive 1.0.230 MIT OR Apache-2.0
+serde_derive_internals 0.30.0 MIT OR Apache-2.0
 serde_json 1.0.157 MIT OR Apache-2.0
 serde_repr 0.1.21 MIT OR Apache-2.0
 serde_spanned 1.1.3 MIT OR Apache-2.0
@@ -466,6 +478,7 @@ tokio-macros 2.7.2 MIT
 tokio-postgres 0.7.18 MIT OR Apache-2.0
 tokio-postgres-rustls 0.14.0 MIT
 tokio-rustls 0.26.6 MIT OR Apache-2.0
+tokio-stream 0.1.19 MIT
 tokio-util 0.7.20 MIT
 toml 1.2.1+spec-1.1.0 MIT OR Apache-2.0
 toml_datetime 1.1.3+spec-1.1.0 MIT OR Apache-2.0
@@ -487,6 +500,7 @@ ucd-trie 0.1.7 MIT OR Apache-2.0
 uds_windows 1.2.1 MIT
 unarray 0.1.4 MIT OR Apache-2.0
 unicode-bidi 0.3.18 MIT OR Apache-2.0
+unicode-general-category 1.1.0 Apache-2.0
 unicode-ident 1.0.27 (MIT OR Apache-2.0) AND Unicode-3.0
 unicode-normalization 0.1.26 (MIT OR Apache-2.0) AND Unicode-3.0
 unicode-properties 0.1.4 MIT/Apache-2.0

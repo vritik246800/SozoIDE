@@ -18,6 +18,8 @@ pub enum Request {
     Print(String),
     /// `sozo -U`: the conversation that uninstalls SozoIDE (F54).
     Uninstall,
+    /// `sozo --mcp [FOLDER] [--role ROLE] [--allow FOLDER]`: the MCP server (F55).
+    Mcp(crate::mcp::Options),
 }
 
 pub const USAGE: &str = "Usage: sozo [DIRECTORY | FILE[:LINE[:COLUMN]]]";
@@ -39,6 +41,7 @@ pub fn parse(arguments: &[String], current: &Path) -> Result<Request> {
         [flag] if flag == "-U" || flag == "--uninstall" => Ok(Request::Uninstall),
         [flag] if flag == "--notes" => Ok(Request::Print(notes())),
         [flag, shell] if flag == "--completions" => completions(shell).map(Request::Print),
+        [flag, rest @ ..] if flag == "--mcp" => crate::mcp::parse(rest, current).map(Request::Mcp),
         [argument] => open(argument, current),
         _ => bail!("{USAGE}"),
     }
@@ -69,6 +72,8 @@ Options:
   -U, --uninstall            Shows everything SozoIDE would remove (the app, its
                              folders, the tools it installed) and asks twice;
                              saying no offers to report a problem (sozo -U)
+      --mcp [DIR]            MCP server over stdio for an AI CLI in a SozoIDE
+                             terminal (--role ROLE, --allow DIR); see README
 
 Environment:
   NO_COLOR=1                 Attributes only, no colours

@@ -26,6 +26,7 @@ use super::{
 };
 
 mod about;
+mod agents;
 mod archive;
 mod code;
 mod editing;
@@ -38,6 +39,7 @@ mod tools;
 mod update;
 
 pub(super) use about::{render_about, render_tutorial, render_whats_new};
+pub(super) use agents::{render_agents, render_consent};
 pub(super) use archive::render_archive;
 pub(super) use code::{
     render_actions, render_debug_confirm, render_debug_input, render_edit_preview, render_rename,

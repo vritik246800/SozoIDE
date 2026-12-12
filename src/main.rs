@@ -1,3 +1,4 @@
+mod agents;
 mod animation;
 mod app;
 mod archive;
@@ -10,6 +11,7 @@ mod debug;
 mod editor;
 mod git;
 mod lsp;
+mod mcp;
 mod media;
 mod process;
 #[cfg(test)]
@@ -52,6 +54,8 @@ fn main() -> Result<()> {
         }
         cli::Request::Open { root, file } => (root, file),
         cli::Request::Uninstall => std::process::exit(update::uninstall::run()),
+        // The MCP server for an AI CLI (F55): stdio only, no interface.
+        cli::Request::Mcp(options) => return mcp::serve(options),
     };
     let mut app = App::with_picker(root, image_picker(), true)?;
     // The interface came up: the version before an update is no longer kept (TODO 6.1.2).

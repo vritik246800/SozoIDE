@@ -349,6 +349,11 @@ impl Terminal {
         // What this terminal speaks, whatever the terminal around SozoIDE is (F37).
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
+        // The bridge of this SozoIDE for the AI CLIs run here (F55), never an outer one's.
+        match crate::mcp::bridge::terminal_value() {
+            Some(value) => command.env(crate::mcp::bridge::VARIABLE, value),
+            None => command.env_remove(crate::mcp::bridge::VARIABLE),
+        }
         let child = pair.slave.spawn_command(command)?;
         drop(pair.slave);
 

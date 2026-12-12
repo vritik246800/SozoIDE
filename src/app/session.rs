@@ -41,6 +41,9 @@ pub(super) struct Session {
     /// The breakpoints with what each waits for (TODO 3.2.2).
     #[serde(default)]
     breakpoints: Vec<SavedBreakpoint>,
+    /// Whether the AI CLIs may reach this SozoIDE for this folder (F56): off until turned on.
+    #[serde(default)]
+    agents: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -133,6 +136,7 @@ impl App {
                 self.bottom_terminal_width,
             ]),
             trusted: self.trust,
+            agents: self.mcp.on,
             split: self.split.and_then(|split| {
                 let other = self.open_files.get(split.other)?;
                 Some((split.direction, other.path.clone()))
@@ -201,6 +205,9 @@ impl App {
         // Before any tab opens: a language server starts with the first file of its language.
         if session.trusted.is_some() {
             self.trust = session.trusted;
+        }
+        if session.agents {
+            self.turn_agents(true);
         }
         self.entries.clear();
         Self::collect_entries(&self.root, 0, &session.expanded, &mut self.entries)?;

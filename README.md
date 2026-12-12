@@ -73,7 +73,7 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 ## Contents
 
 - [Why SozoIDE](#why-sozoide)
-- [Features](#features): [Explorer](#explorer) · [Editor](#editor) · [IntelliSense](#intellisense) · [Run](#run) · [Debug](#debug) · [Pictures, videos, 3D models and PDF](#pictures-videos-3d-models-and-pdf) · [Terminals](#terminals) · [Layout](#layout) · [Your own shortcuts](#your-own-shortcuts) · [Source Control](#source-control) · [Database](#database)
+- [Features](#features): [Explorer](#explorer) · [Editor](#editor) · [IntelliSense](#intellisense) · [Run](#run) · [Debug](#debug) · [Pictures, videos, 3D models and PDF](#pictures-videos-3d-models-and-pdf) · [Terminals](#terminals) · [Layout](#layout) · [Your own shortcuts](#your-own-shortcuts) · [Source Control](#source-control) · [Database](#database) · [AI agents and MCP](#ai-agents-and-mcp)
 - [Install](#install) and [Requirements](#requirements)
 - [Usage](#usage) and [Keys](#keys)
 - [Updates](#updates), [Privacy](#privacy), [Settings and files](#settings-and-files)
@@ -211,6 +211,41 @@ Connect to SQLite, PostgreSQL and MySQL and the tables and views appear on the l
 ### A guided start
 
 A short tutorial on the first start (skip it with `Esc`), and after an update a note with what is new in every version since the one you had. In About, `Release notes [N]` shows the notes of every version; `Tab` shows only what is new or only what was fixed. `F1` lists every key in boxed sections; the footer shows what just happened.
+
+### AI agents and MCP
+
+SozoIDE is the IDE; the agent is the AI CLI you open in one of its terminal tabs — Claude Code, Codex CLI, Gemini CLI, OpenCode or any other that speaks MCP. `sozo --mcp` is an MCP server over stdio that gives that CLI the project: its files without ignored ones and secrets, its manifests, Markdown, Git history and notes from earlier tasks, and the tools below. SozoIDE never starts an AI CLI, never talks to a model provider and never reads, keeps or passes anyone's credentials: your CLI keeps its own login, subscription or API key.
+
+Open the panel with `Alt+A`. Agents are **off** in every folder until you press `Space` there (`SOZO_NO_AGENTS=1` keeps them off everywhere); `S` stops them and cuts every connection. The panel lists the AI CLIs it finds and, with `Enter`, shows the command that adds `sozo --mcp` to each (for Claude Code: `claude mcp add --scope local --transport stdio sozo -- sozo --mcp`), typed into the bottom terminal only after a second `Enter`. Codex CLI forwards the variable the tools need only with `env_vars = ["SOZO_BRIDGE"]` in its `[mcp_servers.sozo]` entry.
+
+Reading works on its own, even with SozoIDE closed. Everything that writes or runs goes back to the SozoIDE that is open, which shows exactly what will happen — the file and how many lines change, or the folder and each command — and waits for `Enter` (`Esc` refuses; there is no "allow all"), and only in a folder you trust. Every request lands in a local audit log, shown in the panel.
+
+| MCP tool | What it does | Waits for `Enter` |
+| --- | --- | --- |
+| `list_files` | The project's files, without ignored files, `.git` and secrets | no |
+| `read_file` | The text of one project file, up to 256 KiB | no |
+| `search` | Lines of the project's files that contain a text | no |
+| `open_in_editor` | Opens a project file in SozoIDE at a line | no |
+| `diagnostics` | The language servers' errors and warnings of the open files | no |
+| `write_file` | Writes one project file | yes |
+| `build` | Builds the project with its own command and returns the output | yes |
+| `test` | Runs the project's tests and returns the output | yes |
+| `run` | Runs the project once and returns the output | yes |
+| `remember` | Keeps a note for later tasks in `.sozo/knowledge/` (ignored by Git) | yes |
+
+**Roles.** Five agents come as MCP prompts any CLI can use and as servers with their own permissions, enforced by SozoIDE whatever the client says: `sozo --mcp --role architect` and `--role reviewer` only read; `--role backend` and `--role frontend` write (only inside the folders given with `--allow DIR`, when given) and build and test; `--role testing` builds and tests. No role deletes, installs, pushes or reaches the network. Several roles can work at once, each in its own tab.
+
+**Claude Code gets more.** From the panel, SozoIDE writes the five roles as project subagents in `.claude/agents/sozo-*.md`, each limited to its own server's tools (`mcp__sozo-<role>__*`), never over a file you already have, and offers the `claude mcp add` commands of the role servers. Claude Code shows the role prompts as `/` commands.
+
+**Other MCP servers.** Servers listed in `mcp.toml` (settings folder; a project's `.sozo/mcp.toml` only in a trusted folder) are started from the panel, and their tools appear on their own and follow their changes. `sozo --mcp` offers them again; each call waits for `Enter`, and a role only gets the ones that say they only read.
+
+```toml
+[servers.docker]
+command = "docker"
+args = ["mcp", "gateway", "run"]
+```
+
+**No backdoors.** Nothing listens on the network: the CLI's `sozo --mcp` reaches the open SozoIDE through a Unix socket in a new folder only you can open (a named pipe on Windows) and a random token that only SozoIDE's terminals get. Answers never carry keys, tokens or passwords; paths stay inside the project; requests are limited in size and number.
 
 ## Install
 
@@ -361,6 +396,7 @@ sozo --version
 | `b`, `r`, `Delete` / `Shift+Delete`, `t`, `[` / `]`, `a`, `x` (Branches) | New, rename, delete a merged branch / any branch (asks), new tag; choose a stash entry, apply it, drop it (asks) |
 | `m` (Commit Graph), `Alt+Enter` (commit message) | More commits; a new line in the message |
 | `Alt+G` / `Alt+H` (editor) | Who changed each line / the commits that changed the file |
+| `Alt+A` | MCP servers and AI agents: `Space` on or off for the folder, `S` stop, `Enter` act; an AI CLI's request waits for `Enter` (`Esc` refuses) |
 | `F3` / `Shift+F3` / `Shift+F6` (terminal) | Find in the history (`Enter` older, `Shift+Enter` newer) / clear it / two shells side by side |
 | `Ctrl`+click, right click on a tab (terminal) | Open the web address or the `file:line` a program printed (web addresses and files of the project only) / name the tab |
 | `+` / `-` / wheel, arrows, `0` (picture) | Zoom, move, fit again; once zoomed the wheel and `Shift`+wheel move it, as on a zoomed PDF page |
@@ -402,6 +438,7 @@ SozoIDE has no settings screen to learn: it remembers what you do and reads thre
 | `SOZO_REDUCED_MOTION=1` | No transitions: panels, tabs and dialogs appear at once |
 | `SOZO_NO_UPDATE_CHECK=1` | Does not ask GitHub for the latest release at startup |
 | `SOZO_NO_TELEMETRY=1` | Does not count the installation or the update |
+| `SOZO_NO_AGENTS=1` | AI CLIs cannot reach SozoIDE; `sozo --mcp` does not start |
 
 What it remembers lives in its settings folder: `~/Library/Application Support/SozoIDE` on macOS, `~/.config/sozoide` on Linux and `%APPDATA%\SozoIDE\config` on Windows. Deleting `keys.toml` or `sessions.toml` brings back the keys and the layouts SozoIDE came with.
 
@@ -412,6 +449,7 @@ What it remembers lives in its settings folder: `~/Library/Application Support/S
 | `keys.toml` | Only the shortcuts you changed |
 | `sessions.toml` | For each folder: open folders and tabs, cursors, panels and their layout |
 | `connections.toml` | Database connections, without their passwords |
+| `mcp.toml` | The [MCP servers](#ai-agents-and-mcp) the Agents panel can start |
 | `update.toml` | The version you skipped, the last version that ran, the tools already offered, tmux on or off |
 
 In a project, an optional `.sozo.toml` at its root holds [your own build and run commands](#run).

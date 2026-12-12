@@ -259,6 +259,27 @@ pub fn line_marks(path: &Path, text: &str) -> HashMap<usize, LineMark> {
     marks
 }
 
+/// The last `limit` commits of the repository `root` is in, one line each (short id, date,
+/// author's name, summary), for the MCP layer's history (F55): never an e-mail address.
+pub fn history(root: &Path, limit: usize) -> Vec<String> {
+    let Ok(repo) = Repository::discover(root) else {
+        return Vec::new();
+    };
+    read_commits(&repo, limit)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|commit| {
+            format!(
+                "{} {} {}: {}",
+                commit.short_id,
+                commit.committed_at.format("%Y-%m-%d"),
+                commit.author,
+                commit.summary
+            )
+        })
+        .collect()
+}
+
 pub(super) fn read_commits(repo: &Repository, limit: usize) -> Result<Vec<CommitInfo>> {
     if head_commit(repo)?.is_none() {
         return Ok(Vec::new());

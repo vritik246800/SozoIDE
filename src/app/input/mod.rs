@@ -71,6 +71,13 @@ impl App {
             self.handle_confirm_key(key);
             return;
         }
+        // An AI CLI's request waiting for Enter, then the Agents panel (F55, F56).
+        if self.mcp.consent.is_some() {
+            return self.handle_consent_key(key);
+        }
+        if self.mcp.panel.is_some() && action != Some(Action::Agents) {
+            return self.handle_agents_key(key);
+        }
         if self.project_choice.is_some() {
             self.handle_choice_key(key);
             return;
@@ -218,6 +225,10 @@ impl App {
                 } else {
                     Focus::Editor
                 };
+                return;
+            }
+            Some(Action::Agents) => {
+                self.toggle_agents_panel();
                 return;
             }
             Some(Action::Database) => {

@@ -80,12 +80,13 @@ pub enum Action {
     MovePanelUp,
     MovePanelDown,
     EditMode,
+    Agents,
     Help,
     About,
     Quit,
 }
 
-pub const ACTIONS: [Action; 69] = [
+pub const ACTIONS: [Action; 70] = [
     Action::Explorer,
     Action::BottomTerminal,
     Action::RightTerminal,
@@ -152,6 +153,7 @@ pub const ACTIONS: [Action; 69] = [
     Action::MovePanelUp,
     Action::MovePanelDown,
     Action::EditMode,
+    Action::Agents,
     Action::Help,
     Action::About,
     Action::Quit,
@@ -227,6 +229,7 @@ impl Action {
             Self::MovePanelUp => "move_panel_up",
             Self::MovePanelDown => "move_panel_down",
             Self::EditMode => "edit_mode",
+            Self::Agents => "agents",
             Self::Help => "help",
             Self::About => "about",
             Self::Quit => "quit",
@@ -302,6 +305,7 @@ impl Action {
             Self::MovePanelUp => "Move the panel to the top edge",
             Self::MovePanelDown => "Move the panel to the bottom edge",
             Self::EditMode => "Edit the file (Esc goes back to reading)",
+            Self::Agents => "MCP servers and AI agents",
             Self::Help => "Help",
             Self::About => "About",
             Self::Quit => "Quit",
@@ -422,6 +426,7 @@ impl Action {
             ),
             // A letter alone, as in every modal editor (F48): a changed key needs a modifier.
             Self::EditMode => Binding::new(KeyCode::Char('i'), KeyModifiers::NONE),
+            Self::Agents => Binding::new(KeyCode::Char('a'), KeyModifiers::ALT),
             Self::Help => Binding::new(KeyCode::F(1), KeyModifiers::NONE),
             Self::About => Binding::new(KeyCode::F(2), KeyModifiers::NONE),
             Self::Quit => ctrl('q'),
