@@ -380,7 +380,7 @@ fn uninstall_in_a_real_terminal_lists_everything_then_removes_nothing_on_no() {
     session.expect("Uninstall SozoIDE? [y/N]").unwrap();
     session.send_line("y").unwrap();
     session.expect("This removes:").unwrap();
-    // A folder of its own on every system: `SozoIDE` on macOS, `sozoide` on Linux (E98).
+    // A folder of its own on every system: `SozoIDE` on macOS, `sozoide` on Linux.
     session.expect("  - remove ").unwrap();
     session.expect(expectrl::Regex("(?i)sozo")).unwrap();
     session.expect("Remove all of it? [y/N]").unwrap();
