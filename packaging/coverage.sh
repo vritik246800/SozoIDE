@@ -12,5 +12,14 @@ if [[ ! -x "$TOOLS/bin/cargo-llvm-cov" ]]; then
 fi
 # The tests of time budgets run in the Test jobs: instrumented, on a small runner, their times
 # say nothing (E83).
-"$TOOLS/bin/cargo-llvm-cov" llvm-cov --bin sozo --summary-only --fail-under-lines "$MINIMUM" \
+"$TOOLS/bin/cargo-llvm-cov" llvm-cov --bin sozo --no-report \
     -- --skip within_its_budget --skip a_million_rows
+# Tests that stop a program after its time also stop the test binary they start again: killed
+# while it writes its profile, it leaves a broken file that covers nothing and makes the merge
+# refuse every other one (E99). Those files go; a test that fails still fails above.
+profdata=${LLVM_PROFDATA:-$(find "$(rustc --print sysroot)" -name llvm-profdata -type f | head -1)}
+for profile in target/llvm-cov-target/*.profraw; do
+    [[ -e $profile ]] || continue
+    "$profdata" show "$profile" >/dev/null 2>&1 || { echo "Broken profile left out: $profile"; rm -f "$profile"; }
+done
+"$TOOLS/bin/cargo-llvm-cov" llvm-cov report --summary-only --fail-under-lines "$MINIMUM"
