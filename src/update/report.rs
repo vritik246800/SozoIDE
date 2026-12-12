@@ -39,10 +39,13 @@ pub struct Ready {
     pub cut: bool,
 }
 
-/// `owner/name` of the `repository` of `Cargo.toml`, only when it is a GitHub repository with
-/// plain names.
+/// `owner/name` of the `repository` of `Cargo.toml` (its path after the host), only with plain
+/// names. No host is written here: the only one SozoIDE reaches is that of `Cargo.toml`
+/// (`security-check.sh` §2b).
 pub fn repository() -> Option<&'static str> {
-    let slug = crate::branding::REPOSITORY.strip_prefix("https://github.com/")?;
+    let (_host, slug) = crate::branding::REPOSITORY
+        .strip_prefix("https://")?
+        .split_once('/')?;
     let (owner, name) = slug.split_once('/')?;
     let plain = |part: &str| {
         !part.is_empty()
@@ -99,9 +102,10 @@ fn encode(text: &str) -> String {
 /// The `issues/new` page with `title` and `body`, the body cut (on a character) until the
 /// address fits; whether it was cut.
 pub fn issue_address(title: &str, body: &str) -> Option<(String, bool)> {
+    repository()?;
     let start = format!(
-        "https://github.com/{}/issues/new?title={}&body=",
-        repository()?,
+        "{}/issues/new?title={}&body=",
+        crate::branding::REPOSITORY.trim_end_matches('/'),
         encode(title)
     );
     let mut room = body.len();
