@@ -14,7 +14,14 @@ use syntect::{
 
 use super::markdown::{is_markdown_path, mermaid_lines};
 
-static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
+/// two-face's syntaxes with the grammars of `assets/syntaxes/`, joined by `build.rs` (Q105).
+static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(|| {
+    syntect::dumps::from_uncompressed_data(include_bytes!(concat!(
+        env!("OUT_DIR"),
+        "/syntaxes.bin"
+    )))
+    .expect("the syntaxes written by build.rs load")
+});
 static THEME: LazyLock<Theme> = LazyLock::new(ansi_theme);
 
 /// The colours a theme item can use: the 16 ANSI colours and, last, the terminal foreground.
@@ -144,6 +151,35 @@ const SCOPES: &[(&str, Color, FontStyle)] = &[
         FontStyle::empty(),
     ),
     ("markup.quote", Color::DarkGray, FontStyle::ITALIC),
+    // YAML, one colour per role (TODO 1.1.3, Q106): keys (above), values (strings), anchors
+    // and aliases, tags, block scalars, the document markers and the items of a sequence.
+    (
+        "keyword.control.property.anchor.yaml, entity.name.other.anchor.yaml, \
+         keyword.control.flow.alias.yaml, variable.other.alias.yaml",
+        Color::LightMagenta,
+        FontStyle::empty(),
+    ),
+    (
+        "storage.type.tag-handle.yaml",
+        Color::Yellow,
+        FontStyle::ITALIC,
+    ),
+    (
+        "keyword.control.flow.block-scalar.literal.yaml, \
+         keyword.control.flow.block-scalar.folded.yaml",
+        Color::Cyan,
+        FontStyle::BOLD,
+    ),
+    (
+        "entity.other.document.begin.yaml, entity.other.document.end.yaml, meta.directive.yaml",
+        Color::DarkGray,
+        FontStyle::BOLD,
+    ),
+    (
+        "punctuation.definition.block.sequence.item.yaml",
+        Color::Yellow,
+        FontStyle::empty(),
+    ),
     ("markup.inserted", Color::Green, FontStyle::empty()),
     ("markup.deleted, invalid", Color::Red, FontStyle::empty()),
     ("markup.changed", Color::Yellow, FontStyle::empty()),
@@ -1202,6 +1238,143 @@ mod tests {
             colour("page.jspf", "<% int x = 1; %>", "int").fg,
             Some(Color::Yellow)
         );
+    }
+
+    /// The colour of the first span of the last line of `text` in `name` that holds `word`.
+    fn colour_of(name: &str, text: &str, word: &str) -> Option<Color> {
+        last_line(name, text)
+            .into_iter()
+            .find(|span| span.content.contains(word))
+            .unwrap_or_else(|| panic!("{word} in {name}"))
+            .style
+            .fg
+    }
+
+    #[test]
+    fn lean_powershell_and_inno_setup_files_have_colours() {
+        for (name, language) in [
+            ("Basic.lean", "Lean 4"),
+            ("build.ps1", "PowerShell"),
+            ("Module.psm1", "PowerShell"),
+            ("Manifest.psd1", "PowerShell"),
+            ("setup.iss", "Inno Setup"),
+        ] {
+            assert_eq!(syntax_for(Path::new(name), "").name, language, "{name}");
+        }
+        assert_eq!(language_name(Path::new("a.ps1"), ""), "PowerShell");
+        // Lean 4 as Mathlib writes it: keywords, comments of both kinds, names and tactics.
+        let lean = "/- A doc -/\ntheorem add_zero (n : Nat) : n + 0 = n := by\n  simp -- done";
+        assert_eq!(colour_of("a.lean", "x", "x"), Some(Color::Reset));
+        assert_eq!(colour_of("a.lean", lean, "--"), Some(Color::DarkGray));
+        assert_eq!(
+            colour_of("a.lean", "/- A doc -/", "doc"),
+            Some(Color::DarkGray)
+        );
+        assert_eq!(
+            colour_of("a.lean", "theorem t : True := trivial", "theorem"),
+            Some(Color::Magenta)
+        );
+        // PowerShell: a cmdlet call, a variable, a string and a comment.
+        let ps = "# note\n$name = \"World\"\nWrite-Host \"Hello $name\" -ForegroundColor Green";
+        assert_eq!(colour_of("a.ps1", "# note", "note"), Some(Color::DarkGray));
+        assert_eq!(colour_of("a.ps1", ps, "Hello"), Some(Color::Green));
+        assert_eq!(
+            colour_of("a.ps1", "if ($x) { exit 1 }", "if"),
+            Some(Color::Magenta)
+        );
+        // Inno Setup: sections, keys, parameters, constants, comments and the Pascal of [Code].
+        let iss = "; installer\n[Setup]\nAppName=SozoIDE\n[Files]\nSource: \"sozo.exe\"; DestDir: \"{app}\"\n[Code]\nfunction InitializeSetup(): Boolean;\nbegin\n  Result := True;\nend;\n[Icons]\nName: \"{group}\\Sozo\"";
+        assert_eq!(
+            colour_of("a.iss", "; installer", "installer"),
+            Some(Color::DarkGray)
+        );
+        assert_eq!(colour_of("a.iss", "[Setup]", "Setup"), Some(Color::Yellow));
+        assert_eq!(
+            colour_of("a.iss", "[Setup]\nAppName=SozoIDE", "AppName"),
+            Some(Color::Blue)
+        );
+        assert_eq!(
+            colour_of(
+                "a.iss",
+                "[Files]\nSource: \"a\"; DestDir: \"{app}\"",
+                "{app}"
+            ),
+            Some(Color::LightRed)
+        );
+        let code = &iss[..iss.find("begin").unwrap() + 5];
+        assert_eq!(colour_of("a.iss", code, "begin"), Some(Color::Magenta));
+        // The next section leaves the Pascal.
+        assert_eq!(colour_of("a.iss", iss, "Name"), Some(Color::Blue));
+    }
+
+    #[test]
+    fn a_ps1_file_keeps_its_colours_while_typing() {
+        let path = Path::new("build.ps1");
+        let mut lines = (0..30)
+            .map(|index| format!("$value{index} = \"text {index}\" # note"))
+            .collect::<Vec<_>>();
+        let mut file = FileHighlight::default();
+        assert_eq!(file.update(path, &lines), highlight_lines(path, &lines));
+        // Typed one character at a time, a here-string opened and closed, a line removed: the
+        // incremental colours are those of the whole file each time (E28).
+        for character in "function Get-Thing { param($a) }".chars() {
+            lines[3].push(character);
+            assert_eq!(file.update(path, &lines), highlight_lines(path, &lines));
+        }
+        lines.insert(10, "@\"".into());
+        let opened = file.update(path, &lines);
+        assert_eq!(opened, highlight_lines(path, &lines));
+        assert_ne!(opened[20], highlight_lines(path, &lines[20..21])[0]);
+        lines.insert(12, "\"@".into());
+        assert_eq!(file.update(path, &lines), highlight_lines(path, &lines));
+        lines.remove(5);
+        assert_eq!(file.update(path, &lines), highlight_lines(path, &lines));
+        assert_eq!(file.states.len(), lines.len() + 1);
+    }
+
+    #[test]
+    fn yaml_keys_values_anchors_and_tags_have_their_own_colours() {
+        let style = |text: &str, word: &str| {
+            last_line("a.yaml", text)
+                .into_iter()
+                .find(|span| span.content.contains(word))
+                .unwrap_or_else(|| panic!("{word} in {text:?}"))
+                .style
+        };
+        let colour = |text: &str, word: &str| style(text, word).fg;
+        assert_eq!(colour("key: value", "key"), Some(Color::Blue));
+        assert_eq!(colour("key: value", "value"), Some(Color::Green));
+        assert_eq!(colour("# c\nn: 3", "3"), Some(Color::LightRed));
+        assert_eq!(colour("a: &base 1", "&"), Some(Color::LightMagenta));
+        assert_eq!(colour("a: &base 1", "base"), Some(Color::LightMagenta));
+        assert_eq!(colour("b: *base", "*"), Some(Color::LightMagenta));
+        assert_eq!(colour("b: *base", "base"), Some(Color::LightMagenta));
+        assert_eq!(colour("t: !!str 2", "!!str"), Some(Color::Yellow));
+        assert_eq!(colour("block: |", "|"), Some(Color::Cyan));
+        assert_eq!(colour("block: >", ">"), Some(Color::Cyan));
+        assert_eq!(colour("block: |\n  text", "text"), Some(Color::Green));
+        assert_eq!(colour("a: 1\n---", "---"), Some(Color::DarkGray));
+        assert_eq!(colour("a: 1\n...", "..."), Some(Color::DarkGray));
+        assert!(
+            style("a: 1\n---", "---")
+                .add_modifier
+                .contains(Modifier::BOLD)
+        );
+        assert_eq!(colour("list:\n  - item", "-"), Some(Color::Yellow));
+        let comment = style("a: 1 # why", "why");
+        assert_eq!(comment.fg, Some(Color::DarkGray));
+        assert!(comment.add_modifier.contains(Modifier::ITALIC));
+        // Every role a colour of its own: key, value, anchor, tag, block scalar.
+        let roles = [
+            colour("key: value", "key"),
+            colour("key: value", "value"),
+            colour("a: &base 1", "&"),
+            colour("block: |", "|"),
+            colour("a: 1 # why", "why"),
+        ];
+        for (index, role) in roles.iter().enumerate() {
+            assert!(!roles[index + 1..].contains(role), "{roles:?}");
+        }
     }
 
     fn spans_text(spans: &[Span]) -> String {

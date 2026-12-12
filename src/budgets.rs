@@ -109,18 +109,30 @@ fn what_a_person_feels_stays_within_its_budget() {
     times.sort();
     let factor = slower();
     within("key to frame", times[times.len() / 2], BUDGETS.2, factor);
-    // Searching 10 000 files to the end.
+    // Searching 10 000 files to the end: the median of five searches, as the first frame (E93),
+    // since one search alone, threads and disk, swung from 88 to 118 ms on a quiet machine.
     let factor = slower();
-    let started = Instant::now();
-    let mut search = crate::editor::SearchState::new(crate::editor::SearchScope::Workspace);
-    search.query = "more".into();
-    search.refresh(root, None);
-    while search.searching {
-        search.poll();
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    assert!(search.matches.len() >= crate::editor::MAX_MATCHES.min(10_000));
-    within("search 10 000 files", started.elapsed(), BUDGETS.4, factor);
+    let mut times = (0..5)
+        .map(|_| {
+            let started = Instant::now();
+            let mut search = crate::editor::SearchState::new(crate::editor::SearchScope::Workspace);
+            search.query = "more".into();
+            search.refresh(root, None);
+            while search.searching {
+                search.poll();
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            assert!(search.matches.len() >= crate::editor::MAX_MATCHES.min(10_000));
+            started.elapsed()
+        })
+        .collect::<Vec<_>>();
+    times.sort();
+    within(
+        "search 10 000 files",
+        times[times.len() / 2],
+        BUDGETS.4,
+        factor,
+    );
 }
 
 /// The first frame of a fresh process, the way a person meets it (the tables made on first use

@@ -56,7 +56,6 @@ trash = { version = "5.3", default-features = false, features = ["coinit_apartme
 tui-term = "0.3.4"
 # Columns of characters on screen, for wrapped lines (already in the tree by ratatui).
 unicode-width = "0.2"
-two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 vt100 = "0.16.2"
 wait-timeout = "0.2"
 
@@ -67,6 +66,12 @@ servers = []
 databases = []
 # The times a person feels, measured alone (TODO 6.1.4): `cargo test --features budgets --bin sozo budgets`.
 budgets = []
+
+# The grammars of assets/syntaxes/ joined to two-face's set at build time (TODO 1.1.2, Q105):
+# the same versions as above; `yaml-load` and `dump-create` stay out of the binary.
+[build-dependencies]
+syntect = { version = "5.3", default-features = false, features = ["parsing", "yaml-load", "dump-create", "regex-fancy"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 
 [dev-dependencies]
 # Only to check the copied glyphs: it reads its table from the build machine at runtime (E10).

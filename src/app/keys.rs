@@ -79,12 +79,13 @@ pub enum Action {
     MovePanelRight,
     MovePanelUp,
     MovePanelDown,
+    EditMode,
     Help,
     About,
     Quit,
 }
 
-pub const ACTIONS: [Action; 68] = [
+pub const ACTIONS: [Action; 69] = [
     Action::Explorer,
     Action::BottomTerminal,
     Action::RightTerminal,
@@ -150,6 +151,7 @@ pub const ACTIONS: [Action; 68] = [
     Action::MovePanelRight,
     Action::MovePanelUp,
     Action::MovePanelDown,
+    Action::EditMode,
     Action::Help,
     Action::About,
     Action::Quit,
@@ -224,6 +226,7 @@ impl Action {
             Self::MovePanelRight => "move_panel_right",
             Self::MovePanelUp => "move_panel_up",
             Self::MovePanelDown => "move_panel_down",
+            Self::EditMode => "edit_mode",
             Self::Help => "help",
             Self::About => "about",
             Self::Quit => "quit",
@@ -298,6 +301,7 @@ impl Action {
             Self::MovePanelRight => "Move the panel to the right edge",
             Self::MovePanelUp => "Move the panel to the top edge",
             Self::MovePanelDown => "Move the panel to the bottom edge",
+            Self::EditMode => "Edit the file (Esc goes back to reading)",
             Self::Help => "Help",
             Self::About => "About",
             Self::Quit => "Quit",
@@ -416,6 +420,8 @@ impl Action {
                 KeyCode::Down,
                 KeyModifiers::ALT | KeyModifiers::CONTROL | KeyModifiers::SHIFT,
             ),
+            // A letter alone, as in every modal editor (F48): a changed key needs a modifier.
+            Self::EditMode => Binding::new(KeyCode::Char('i'), KeyModifiers::NONE),
             Self::Help => Binding::new(KeyCode::F(1), KeyModifiers::NONE),
             Self::About => Binding::new(KeyCode::F(2), KeyModifiers::NONE),
             Self::Quit => ctrl('q'),
@@ -578,6 +584,16 @@ impl Binding {
             other => format!("{other:?}"),
         });
         parts.join("+")
+    }
+
+    /// A letter with no modifier: the key of `Action::EditMode` by default.
+    pub fn letter_alone(self) -> bool {
+        self.modifiers.is_empty() && matches!(self.code, KeyCode::Char(c) if c.is_alphabetic())
+    }
+
+    pub fn without_shift(mut self) -> Self {
+        self.modifiers.remove(KeyModifiers::SHIFT);
+        self
     }
 
     /// Why this key cannot be a shortcut on `os`: keys that type, or that edit text, stay

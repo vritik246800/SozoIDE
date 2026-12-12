@@ -745,3 +745,22 @@ fn release_notes_show_every_version_and_the_filter_chooses_new_or_fixed() {
     let text = buffer_text(&terminal);
     assert!(text.contains(&new) && !text.contains(&fixed));
 }
+
+#[test]
+fn the_tutorial_teaches_i_to_edit() {
+    use crate::update::Welcome;
+    let mut app = App::new(PathBuf::from(env!("CARGO_MANIFEST_DIR"))).unwrap();
+    app.welcome = Welcome::Tutorial;
+    settle(&mut app);
+    let step = (0..crate::app::TUTORIAL_STEPS)
+        .find(|step| {
+            app.tutorial_step = *step;
+            frame(&mut app, 120, 40).contains("Read, then edit")
+        })
+        .expect("a step about reading and editing");
+    app.tutorial_step = step;
+    let text = frame(&mut app, 120, 40);
+    for expected in ["Press I", "to edit", "Esc", "VIEW", "EDIT"] {
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}

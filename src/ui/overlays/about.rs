@@ -184,15 +184,12 @@ fn tutorial_steps(os: &str, keys: &Keymap) -> [(&'static str, String); TUTORIAL_
             ),
         ),
         (
-            "New in this version",
+            "Read, then edit",
             format!(
-                "{} finds in a terminal's history, {} shows who changed each line, {} keeps \
-                 layouts with a name and {} runs the test under the cursor. Help ({}) lists \
+                "Files open to read: the title says VIEW, and typing changes nothing. Press {} \
+                 to edit (the title says EDIT) and Esc to go back to reading. Help ({}) lists \
                  everything, and T there brings this tour back.",
-                key(Action::FindInTerminal),
-                key(Action::Blame),
-                key(Action::Layouts),
-                key(Action::TestAtCursor),
+                key(Action::EditMode),
                 key(Action::Help)
             ),
         ),

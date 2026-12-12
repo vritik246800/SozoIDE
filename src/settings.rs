@@ -21,6 +21,8 @@ pub struct Settings {
     /// Long lines wrap on screen; Markdown has its own (Q94: on).
     pub wrap: bool,
     pub wrap_markdown: bool,
+    /// The editor opens to read; `I` edits and `Esc` stops (F48, Q104). Off: always editing.
+    pub modal_editing: bool,
     /// Every transition becomes a cut, as with `SOZO_REDUCED_MOTION`.
     pub reduced_motion: bool,
     /// Look for a new version at startup (`SOZO_NO_UPDATE_CHECK` turns it off).
@@ -47,6 +49,7 @@ impl Default for Settings {
             insert_spaces: true,
             wrap: false,
             wrap_markdown: true,
+            modal_editing: true,
             reduced_motion: false,
             check_updates: true,
             telemetry: true,
@@ -67,6 +70,7 @@ tab_width = 4          # when a file and its .editorconfig do not say
 insert_spaces = true
 wrap = false           # long lines wrap on screen
 wrap_markdown = true
+modal_editing = true   # the editor opens to read: I edits, Esc stops
 reduced_motion = false # every transition becomes a cut
 check_updates = true   # SOZO_NO_UPDATE_CHECK=1 also turns it off
 telemetry = true       # SOZO_NO_TELEMETRY=1 also turns it off

@@ -441,6 +441,9 @@ fn render_footer(frame: &mut Frame, app: &App, regions: &mut Regions, area: Rect
         if let Some(blame) = app.blame_of_cursor() {
             segments.insert(0, (Segment::Blame, blame));
         }
+        if app.modal.enabled && file.is_text() && !file.read_only {
+            segments.insert(0, (Segment::Mode, format!(" {} ", app.modal.mode.label())));
+        }
         // `…` while the colours of a long file are on their way (TODO 2.1.10).
         let colouring = if file.colouring() { "…" } else { "" };
         segments.push((Segment::Language, format!(" {}{colouring} ", file.language)));
@@ -482,6 +485,8 @@ fn render_footer(frame: &mut Frame, app: &App, regions: &mut Regions, area: Rect
         let cell = Rect::new(x, end.y, width, 1).intersection(end);
         let style = if segment == Segment::Branch {
             Style::default().fg(ACTIVE)
+        } else if segment == Segment::Mode {
+            components::mode_span(app.modal.mode).style
         } else {
             Style::default().fg(MUTED)
         };
@@ -508,6 +513,7 @@ enum Segment {
     Encoding,
     Language,
     Blame,
+    Mode,
 }
 
 /// The status message as it comes in from the left and fades after a while (`NOTICE`).

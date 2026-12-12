@@ -4272,6 +4272,7 @@ dependencies = [
  "serde_derive",
  "thiserror 2.0.21",
  "walkdir",
+ "yaml-rust",
 ]
 
 [[package]]

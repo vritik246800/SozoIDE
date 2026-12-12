@@ -98,6 +98,7 @@ fn restore_terminal() {
     let _ = execute!(
         stdout,
         LeaveAlternateScreen,
+        crossterm::cursor::SetCursorStyle::DefaultUserShape,
         DisableMouseCapture,
         crossterm::cursor::Show
     );
@@ -188,6 +189,7 @@ fn tmux_passthrough_reaches_a_client() -> bool {
 }
 
 fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> Result<()> {
+    let mut shape = None;
     while !app.should_quit {
         app.tick();
         terminal.draw(|frame| {
@@ -205,6 +207,16 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> 
                 let _ = std::thread::spawn(|| panic!("asked for by SOZO_TEST_PANIC")).join();
             }
             _ => {}
+        }
+        // A block cursor while reading, a bar while editing, where the terminal can (F48).
+        if app.cursor_shape() != shape {
+            shape = app.cursor_shape();
+            let style = match shape {
+                Some(true) => crossterm::cursor::SetCursorStyle::SteadyBar,
+                Some(false) => crossterm::cursor::SetCursorStyle::SteadyBlock,
+                None => crossterm::cursor::SetCursorStyle::DefaultUserShape,
+            };
+            let _ = execute!(terminal.backend_mut(), style);
         }
         // Copied text also goes to the terminal's clipboard, which works over SSH.
         if let Some(text) = app.clipboard.take() {

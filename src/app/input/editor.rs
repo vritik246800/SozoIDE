@@ -137,6 +137,10 @@ impl App {
         if self.completion.is_some() && self.handle_completion_key(key) {
             return;
         }
+        // Reading or editing (F48): `I` edits, `Esc` stops, and in `VIEW` no key changes text.
+        if self.handle_mode_key(active, key) {
+            return;
+        }
         // IntelliSense (F26) and debugging (F27); Shift+F5 also arrives as F17 (`Binding`).
         match self.keys.action(key) {
             Some(Action::Suggestions) => return self.request_completion(),

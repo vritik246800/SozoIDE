@@ -106,13 +106,14 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 
 ### Editor
 
+- Files open to read: the title and the status bar say `VIEW`, the cursor is a block and typing changes nothing. `I` starts editing (`EDIT`, a bar cursor) and `Esc` goes back to reading; a file you just created opens ready to write. `modal_editing = false` in `settings.toml` edits at once, as before.
 - Tabs with a scrolling tab bar; drag a tab to an edge of the editor to split it side by side or stacked, each side with its own tabs.
 - Git marks in the margin, as in VS Code: a green bar on lines added since the last commit, a yellow one on lines changed and a red mark where lines were deleted, also for edits not saved yet.
 - Edits save themselves after two idle seconds and before you switch tabs or quit. A file changed by another program is read again (your unsaved edits are kept).
 - Select with the mouse or `Shift` and the arrows, `Ctrl+A` for everything; copy, cut and paste with `Ctrl+C`, `Ctrl+X`, `Ctrl+V` or the right-click menu, through the system clipboard (and OSC 52 over SSH). `Ctrl+Z` undoes, a word or a paste at a time.
-- Syntax highlighting for more than 30 languages, from Rust, Go, C, Java and Python to SQL, JSP, Astro and Mermaid, and for configuration files by their name (`.env`, `Cargo.lock`, `.config`, `.properties`, `Dockerfile`, `Makefile`, `.gitignore`…).
+- Syntax highlighting for more than 30 languages, from Rust, Go, C, Java and Python to SQL, JSP, Astro, Mermaid, Lean 4, PowerShell (`.ps1`, `.psm1`, `.psd1`) and Inno Setup (`.iss`); YAML keys, values, anchors, tags and block scalars each in a colour of their own, and for configuration files by their name (`.env`, `Cargo.lock`, `.config`, `.properties`, `Dockerfile`, `Makefile`, `.gitignore`…).
 - `[[Links]]` in Markdown, as in Obsidian, show only their text; a click opens the document in a new tab, or goes to its tab.
-- Markdown drawn as you read it: headings, quotes, rules, framed code blocks, aligned tables with inline formatting, *italic*, **bold** and ==highlight==, and Mermaid diagrams in box-drawing characters (flowchart, sequence, class, state, C4, ZenUML, Kanban, Radar, Treemap and more). The source comes back under the cursor or the mouse.
+- Markdown drawn as you read it: headings, quotes, rules, framed code blocks, aligned tables with inline formatting, *italic*, **bold** and ==highlight==, tasks (`- [ ]`, `- [/]` half done, `- [x]` done and struck through; a click on the box moves it on), and Mermaid diagrams in box-drawing characters (flowchart, sequence, class, state, C4, ZenUML, Kanban, Radar, Treemap and more). The source comes back under the cursor or the mouse.
 - `Ctrl+P` finds in the file as you type and marks every match (`◂ 3/12 ▸`); `Ctrl+Shift+P` searches the whole folder in the background, groups the results by file and skips what `.gitignore` lists.
 
 ### IntelliSense
@@ -128,7 +129,7 @@ Problems underlined in red (errors) or yellow (warnings), with the message of th
 | TypeScript, JavaScript | typescript-language-server |
 | Go | gopls |
 | Shell (sh, bash, zsh) | bash-language-server |
-| YAML | yaml-language-server |
+| YAML | yaml-language-server (formats with `Shift+Alt+F`; never fetches schemas from schemastore.org) |
 | PHP | intelephense |
 | HTML, CSS, SCSS, Less, JSON | vscode-langservers-extracted |
 | Lua | lua-language-server |
@@ -290,6 +291,7 @@ sozo --version
 | `Ctrl`+click, `Shift`+click, `/`, `I` in the Explorer | Mark several, a range; find a name in the whole project; dim ignored files or not |
 | Drag an Explorer row onto a folder | Move it there, after `Enter` |
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` in the Explorer | Cut / copy / paste the selected file or folder (paste goes into the selected folder) |
+| `I` / `Esc` (editor) | Start editing / go back to reading (the title says `EDIT` or `VIEW`) |
 | `Ctrl+W` | Close the active tab |
 | `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
 | `Ctrl+/` | Comment or uncomment the lines |
@@ -398,7 +400,7 @@ What it remembers lives in its settings folder: `~/Library/Application Support/S
 
 | File | Holds |
 | --- | --- |
-| `settings.toml` | Written with the defaults the first time: `autosave_seconds` (0 turns it off), `tab_width`, `insert_spaces`, `wrap`, `wrap_markdown`, `reduced_motion`, `check_updates`, `telemetry`, `format_on_save`, `query_timeout_seconds` (a Database query stops after it; 0 lets it run), `terminal_scrollback`, `high_contrast` (attributes only, like `NO_COLOR=1`); the `SOZO_*` variables still win, and a broken file is kept aside as `settings.toml.broken` |
+| `settings.toml` | Written with the defaults the first time: `autosave_seconds` (0 turns it off), `tab_width`, `insert_spaces`, `wrap`, `wrap_markdown`, `modal_editing` (the editor opens to read; `I` edits), `reduced_motion`, `check_updates`, `telemetry`, `format_on_save`, `query_timeout_seconds` (a Database query stops after it; 0 lets it run), `terminal_scrollback`, `high_contrast` (attributes only, like `NO_COLOR=1`); the `SOZO_*` variables still win, and a broken file is kept aside as `settings.toml.broken` |
 | `keys.toml` | Only the shortcuts you changed |
 | `sessions.toml` | For each folder: open folders and tabs, cursors, panels and their layout |
 | `connections.toml` | Database connections, without their passwords |
@@ -516,7 +518,8 @@ tests/        CLI, end-to-end and interaction tests in a real PTY
 packaging/    native installers for Linux, macOS and Windows, and security-check.sh, the security gate of the hook and CI
 .cargo/       audit.toml: the advisories cargo audit may skip, and why
 site/         landing page (Astro), published to GitHub Pages; site/scripts captures its SozoIDE screens
-assets/       logo and the screens of this README
+assets/       logo, the screens of this README and syntaxes/, the grammars build.rs adds to the editor (PowerShell under its MIT licence)
+build.rs      joins those grammars to the editor's syntaxes when it builds
 .github/      CI, release and Pages workflows, and repository rulesets
 .githooks/    local pre-commit and pre-push hooks
 ```

@@ -21,13 +21,16 @@ mod edit;
 mod highlight;
 mod markdown;
 mod mermaid;
+mod mode;
 mod pdf;
 mod search;
+mod tasks;
 mod text;
 
 pub use edit::{EditorConfig, Indent, detect_indent, editor_config};
 use highlight::FileHighlight;
 pub use highlight::{file_icon, highlight_lines, language_name};
+pub use mode::Mode;
 use pdf::{PageView, PdfDocument, is_pdf_path};
 #[cfg(test)]
 pub use pdf::{
@@ -123,6 +126,8 @@ pub struct OpenFile {
     pub dirty: bool,
     /// Too large to edit (`LARGE_FILE`): read, selected, copied and searched, never changed.
     pub read_only: bool,
+    /// `View` or `Edit` (F48): set by the app, `Edit` until it says otherwise.
+    pub mode: Mode,
     /// Counts the edits, from 1: the language server is sent the text when it changes (F26).
     pub edits: u64,
     trailing_newline: bool,
@@ -202,6 +207,7 @@ impl OpenFile {
                 anchor: None,
                 dirty: false,
                 read_only: false,
+                mode: Mode::default(),
                 edits: 1,
                 trailing_newline: false,
                 history: Vec::new(),
@@ -295,6 +301,7 @@ impl OpenFile {
             anchor: None,
             dirty: false,
             read_only,
+            mode: Mode::default(),
             edits: 1,
             trailing_newline,
             history: Vec::new(),
@@ -562,7 +569,7 @@ impl OpenFile {
 
     /// Removes the selected text and leaves the cursor where it started.
     pub fn delete_selection(&mut self) -> bool {
-        if self.read_only {
+        if !self.takes_keys() {
             return false;
         }
         if self.selection().is_some() {
@@ -865,7 +872,7 @@ impl OpenFile {
     }
 
     pub fn insert(&mut self, character: char) {
-        if self.read_only {
+        if !self.takes_keys() {
             return;
         }
         self.remember(Change::Type);
@@ -880,7 +887,7 @@ impl OpenFile {
             .chars()
             .filter(|character| matches!(character, '\n' | '\t') || !character.is_control())
             .collect::<Vec<_>>();
-        if self.read_only || characters.is_empty() && self.selection().is_none() {
+        if !self.takes_keys() || characters.is_empty() && self.selection().is_none() {
             return;
         }
         // A paste is a step of its own, never part of the edit before it.
@@ -909,7 +916,7 @@ impl OpenFile {
     }
 
     pub fn backspace(&mut self) {
-        if self.read_only || self.delete_selection() {
+        if !self.takes_keys() || self.delete_selection() {
             return;
         }
         if self.cursor_column > 0 || self.cursor_row > 0 {
@@ -932,7 +939,7 @@ impl OpenFile {
     }
 
     pub fn delete(&mut self) {
-        if self.read_only || self.delete_selection() {
+        if !self.takes_keys() || self.delete_selection() {
             return;
         }
         let line_length = self.current_line().chars().count();
@@ -972,6 +979,9 @@ impl OpenFile {
 
     /// Puts back the text before the last edit; false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        if !self.takes_keys() {
+            return false;
+        }
         let Some(snapshot) = self.history.pop() else {
             return false;
         };

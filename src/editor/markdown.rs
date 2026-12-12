@@ -1,5 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, path::Path};
 
+pub(super) use super::tasks::{Task, task_box, toggle_task};
+
 use ratatui::{
     style::{Color, Modifier, Style},
     text::{Line, Span},
@@ -751,14 +753,18 @@ fn inline_glyphs(line: &str, highlighted: &[Span<'static>], blocks: bool) -> Opt
             }
         }
     }
-    // A task of a list: `- [ ]` and `- [x]` become a box, empty or ticked (TODO 5.1.9).
-    if blocks && let Some((open, done)) = task_box(&characters) {
+    // A task of a list: `- [ ]`, `- [/]` and `- [x]` become a box (TODO 5.1.9, 1.1.4).
+    if blocks && let Some((open, task)) = task_box(&characters) {
         changed = true;
-        replaced[open] = if done { '☑' } else { '☐' };
-        styles[open] = Style::default().fg(if done { Color::Green } else { Color::Yellow });
+        replaced[open] = task.glyph();
+        styles[open] = Style::default().fg(match task {
+            Task::Open => Color::Yellow,
+            Task::Half => Color::Cyan,
+            Task::Done => Color::Green,
+        });
         hidden[open + 1..open + 3].fill(true);
         protected[..open + 3].fill(true);
-        if done {
+        if task.struck() {
             for style in &mut styles[open + 3..] {
                 *style = style.add_modifier(Modifier::CROSSED_OUT | Modifier::DIM);
             }
@@ -853,39 +859,6 @@ fn inline_glyphs(line: &str, highlighted: &[Span<'static>], blocks: bool) -> Opt
         });
     }
     Some(glyphs)
-}
-
-/// Where the box of a task starts (`[`) and whether it is ticked: `- [ ] `, `* [x] `, `1. [X] `.
-fn task_box(characters: &[char]) -> Option<(usize, bool)> {
-    let indent = characters.iter().take_while(|c| c.is_whitespace()).count();
-    let rest = &characters[indent..];
-    let marker = match rest {
-        ['-' | '*' | '+', ' ', ..] => 2,
-        _ => {
-            let digits = rest.iter().take_while(|c| c.is_ascii_digit()).count();
-            match rest.get(digits..digits + 2) {
-                Some(['.' | ')', ' ']) if digits > 0 => digits + 2,
-                _ => return None,
-            }
-        }
-    };
-    let open = indent + marker;
-    match characters.get(open..open + 4)? {
-        ['[', mark @ (' ' | 'x' | 'X'), ']', ' '] => Some((open, *mark != ' ')),
-        _ => None,
-    }
-}
-
-/// The line with the task box at character `column` ticked or not, when there is one there.
-pub fn toggle_task(line: &str, column: usize) -> Option<String> {
-    let characters: Vec<char> = line.chars().collect();
-    let (open, done) = task_box(&characters)?;
-    if !(open..open + 3).contains(&column) {
-        return None;
-    }
-    let mut changed = characters;
-    changed[open + 1] = if done { ' ' } else { 'x' };
-    Some(changed.into_iter().collect())
 }
 
 /// A `[text](target)` by character (not an image `![…]`, not `[[…]]`): `[`, `]` and one past `)`.
@@ -1795,11 +1768,11 @@ mod tests {
         // Tasks: a box, ticked or not, that a click on it changes.
         assert_eq!(
             task_box(&"- [ ] buy".chars().collect::<Vec<_>>()),
-            Some((2, false))
+            Some((2, Task::Open))
         );
         assert_eq!(
             task_box(&"  12. [X] done".chars().collect::<Vec<_>>()),
-            Some((6, true))
+            Some((6, Task::Done))
         );
         assert_eq!(task_box(&"-[ ] no".chars().collect::<Vec<_>>()), None);
         assert_eq!(task_box(&"- [y] no".chars().collect::<Vec<_>>()), None);
@@ -1815,6 +1788,12 @@ mod tests {
         };
         assert_eq!(drawn("- [ ] buy milk"), "- ☐ buy milk");
         assert_eq!(drawn("- [x] done"), "- ☑ done");
+        assert_eq!(drawn("- [/] half"), "- ◧ half");
+        let half = render_inline("- [/] half", &[]).unwrap();
+        assert!(
+            half.iter()
+                .all(|span| !span.style.add_modifier.contains(Modifier::CROSSED_OUT))
+        );
         // Links show their text; notes their label; images and wiki links are not links.
         assert_eq!(
             drawn("see [the guide](docs/guide.md#setup) now"),

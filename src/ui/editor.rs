@@ -777,6 +777,7 @@ pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regi
                         .as_ref()
                         .filter(|(blamed, _)| blamed == path)
                         .map(|(_, lines)| lines.as_slice()),
+                    mode: app.modal.enabled.then_some(app.modal.mode),
                 };
                 render_file(
                     frame,
@@ -950,6 +951,8 @@ struct Margin<'a> {
     git: Option<&'a std::collections::HashMap<usize, LineMark>>,
     /// Who changed each line, when asked (`Alt+G`, TODO 4.1.6).
     blame: Option<&'a [crate::git::Blame]>,
+    /// `VIEW` or `EDIT` in the title, with `modal_editing` on (F48).
+    mode: Option<crate::editor::Mode>,
 }
 
 /// Who changed each line, dimmed at the right of the text where the line leaves room.
@@ -1438,6 +1441,8 @@ fn render_file(
     // A page of text of a PDF says which page it is, like a page drawn as a picture.
     if let Some((page, pages)) = file.page() {
         block = block.title_top(Line::from(format!(" Page {}/{pages} ", page + 1)).right_aligned());
+    } else if let Some(mode) = margin.mode.filter(|_| !file.read_only) {
+        block = block.title_top(Line::from(super::components::mode_span(mode)).right_aligned());
     }
     frame.render_widget(Paragraph::new(lines).block(block), area);
     let text = Rect::new(

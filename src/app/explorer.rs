@@ -870,10 +870,12 @@ impl App {
         if let Some(index) = self.entries.iter().position(|entry| entry.path == path) {
             self.selected_entry = index;
         }
-        if action == EntryAction::NewFile
-            && let Err(error) = self.open_file(path)
-        {
-            self.status = error.to_string();
+        if action == EntryAction::NewFile {
+            // A file just made opens to be written (F48, Q104).
+            self.set_mode(crate::editor::Mode::Edit);
+            if let Err(error) = self.open_file(path) {
+                self.status = error.to_string();
+            }
         }
     }
 

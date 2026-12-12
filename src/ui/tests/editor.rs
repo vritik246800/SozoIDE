@@ -767,3 +767,41 @@ fn searches_count_and_mark_their_matches_in_the_bar_the_dialog_and_the_editor() 
     let x = line[..line.find("2  alpha").unwrap()].chars().count() as u16 + 3;
     assert_eq!(buffer[(x, y)].bg, ratatui::style::Color::Yellow);
 }
+
+#[test]
+fn the_editor_says_view_or_edit_in_its_title_and_status_bar() {
+    use crate::{app::modal_for_tests, editor::Mode};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("main.rs");
+    std::fs::write(&path, "fn main() {}\n").unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    app.show_explorer = false;
+    modal_for_tests(&mut app, true);
+    app.open_file(path).unwrap();
+    settle(&mut app);
+    for (width, height) in [(160, 30), (80, 24), (60, 20)] {
+        let text = frame(&mut app, width, height);
+        let title = text.lines().find(|line| line.starts_with("╭")).unwrap();
+        assert!(title.contains(" VIEW "), "{width}x{height}\n{text}");
+    }
+    // The status bar has room at 160 columns: the mode is its first segment.
+    let text = frame(&mut app, 160, 30);
+    assert!(text.lines().last().unwrap().contains(" VIEW "), "{text}");
+    app.handle_key(crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char('i'),
+        crossterm::event::KeyModifiers::NONE,
+    ));
+    assert_eq!(app.modal.mode, Mode::Edit);
+    let text = frame(&mut app, 160, 30);
+    assert!(
+        text.contains(" EDIT ") && !text.contains(" VIEW "),
+        "{text}"
+    );
+    // Off, as before: no mode anywhere.
+    modal_for_tests(&mut app, false);
+    let text = frame(&mut app, 160, 30);
+    assert!(
+        !text.contains(" EDIT ") && !text.contains(" VIEW "),
+        "{text}"
+    );
+}

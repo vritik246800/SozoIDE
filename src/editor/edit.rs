@@ -242,6 +242,9 @@ pub fn comment_for(language: &str) -> Option<(&'static str, &'static str)> {
 impl OpenFile {
     /// `Ctrl+Y` / `Ctrl+Shift+Z`: the edit undone last comes back; false when there is none.
     pub fn redo(&mut self) -> bool {
+        if !self.takes_keys() {
+            return false;
+        }
         let Some(snapshot) = self.future.pop() else {
             return false;
         };
@@ -280,6 +283,13 @@ impl OpenFile {
         self.changed();
     }
 
+    /// An edit a key makes: none in `View` (F48).
+    fn key_edit(&mut self, apply: impl FnOnce(&mut Self)) {
+        if self.takes_keys() {
+            self.edit(apply);
+        }
+    }
+
     /// The rows the selection covers, or the cursor's row; a selection that ends at the start
     /// of a row leaves that row out.
     fn chosen_rows(&self) -> (usize, usize) {
@@ -293,7 +303,7 @@ impl OpenFile {
     /// Enter: a new line indented as this one, one level more after an opening bracket; a
     /// closing bracket right after the cursor goes to a line of its own.
     pub fn new_line(&mut self) {
-        if self.read_only {
+        if !self.takes_keys() {
             return;
         }
         let line = self.lines[self.cursor_row].clone();
@@ -335,7 +345,7 @@ impl OpenFile {
     /// Tab: one level in for every chosen row when there is a selection, else the file's unit.
     pub fn indent_lines(&mut self) {
         if self.selection().is_none() {
-            if self.read_only {
+            if !self.takes_keys() {
                 return;
             }
             let unit = self.indent.unit();
@@ -348,7 +358,7 @@ impl OpenFile {
         let (first, last) = self.chosen_rows();
         let unit = self.indent.unit();
         let added = unit.chars().count();
-        self.edit(|file| {
+        self.key_edit(|file| {
             for line in file.lines.iter_mut().take(last + 1).skip(first) {
                 if !line.is_empty() {
                     line.insert_str(0, &unit);
@@ -369,7 +379,7 @@ impl OpenFile {
         let (first, last) = self.chosen_rows();
         let width = self.indent.width.max(1);
         let selected = self.selection().is_some();
-        self.edit(|file| {
+        self.key_edit(|file| {
             for row in first..=last {
                 let line = &mut file.lines[row];
                 let removed = if line.starts_with('\t') {
@@ -393,6 +403,9 @@ impl OpenFile {
     /// Typing a bracket or a quote: its pair after it where nothing follows; over a selection,
     /// around it. A closing one typed before the same one steps over it (TODO 2.1.4).
     pub fn insert_pair(&mut self, character: char) {
+        if !self.takes_keys() {
+            return;
+        }
         let close = match character {
             '(' => ')',
             '[' => ']',
@@ -432,7 +445,7 @@ impl OpenFile {
     /// A closing bracket typed right before the same one steps over it.
     pub fn insert_closing(&mut self, character: char) {
         let next = self.lines[self.cursor_row].chars().nth(self.cursor_column);
-        if next == Some(character) && self.selection().is_none() && !self.read_only {
+        if next == Some(character) && self.selection().is_none() && self.takes_keys() {
             self.cursor_column += 1;
             self.follow_cursor = true;
         } else {
@@ -459,7 +472,7 @@ impl OpenFile {
             .map(|line| line.len() - line.trim_start().len())
             .min()
             .unwrap_or(0);
-        self.edit(|file| {
+        self.key_edit(|file| {
             for row in rows {
                 let line = &mut file.lines[row];
                 if line.trim().is_empty() {
@@ -496,7 +509,7 @@ impl OpenFile {
             return;
         }
         let anchor = self.anchor;
-        self.edit(|file| {
+        self.key_edit(|file| {
             if down {
                 let row = file.lines.remove(last + 1);
                 file.lines.insert(first, row);
@@ -515,7 +528,7 @@ impl OpenFile {
     pub fn duplicate_lines(&mut self) {
         let (first, last) = self.chosen_rows();
         let count = last - first + 1;
-        self.edit(|file| {
+        self.key_edit(|file| {
             let copy: Vec<String> = file.lines[first..=last].to_vec();
             for (offset, line) in copy.into_iter().enumerate() {
                 file.lines.insert(last + 1 + offset, line);
@@ -528,7 +541,7 @@ impl OpenFile {
     /// `Ctrl+Shift+K`: the chosen rows removed.
     pub fn delete_lines(&mut self) {
         let (first, last) = self.chosen_rows();
-        self.edit(|file| {
+        self.key_edit(|file| {
             file.lines.drain(first..=last);
             if file.lines.is_empty() {
                 file.lines.push(String::new());
@@ -727,7 +740,7 @@ impl OpenFile {
 
     /// `Ctrl+Backspace`/`Ctrl+Delete`: the word before or after the cursor removed.
     pub fn delete_word(&mut self, forward: bool) {
-        if self.read_only || self.delete_selection() {
+        if !self.takes_keys() || self.delete_selection() {
             return;
         }
         let (row, column) = self.word_column(forward);

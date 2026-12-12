@@ -29,6 +29,7 @@ mod intellisense;
 mod keys;
 mod layout;
 mod marks;
+mod modal;
 mod motion;
 mod requests;
 mod session;
@@ -52,6 +53,8 @@ pub use layout::{
     DropZone, Focus, NotesFilter, Overlay, Panel, PanelDrag, Regions, Split, SplitDirection,
     TabBar, TerminalSelection, Tile, video_areas,
 };
+#[cfg(test)]
+pub use modal::modal_for_tests;
 pub(crate) use motion::AppMotion;
 #[cfg(test)]
 pub(crate) use motion::NOTICE_LIFE;
@@ -299,6 +302,8 @@ pub struct App {
     /// The Setup dialog is waiting for the splash to end, and what it shows (F36).
     setup_due: bool,
     pub setup: Option<Setup>,
+    /// Reading or editing (F48); the unit tests' app always edits unless a test turns it on.
+    pub modal: modal::Modal,
 }
 
 impl App {
@@ -471,6 +476,7 @@ impl App {
             terminal_mouse: None,
             setup_due,
             setup: None,
+            modal: modal::Modal::new(crate::settings::get().modal_editing && !cfg!(test)),
         };
         app.refresh_entries()?;
         app.restore_session()?;
@@ -963,6 +969,9 @@ impl App {
 
     /// Cut, Copy or Paste from the editor's menu.
     pub(super) fn editor_action(&mut self, action: EntryAction) {
+        if matches!(action, EntryAction::Cut | EntryAction::Paste) && self.viewing() {
+            return;
+        }
         let Some(file) = self
             .active_tab
             .and_then(|index| self.open_files.get_mut(index))
@@ -1039,7 +1048,7 @@ impl App {
     /// Opens `path` in a new tab, whatever its size.
     pub(super) fn open_file_now(&mut self, path: PathBuf) -> Result<()> {
         let mut file = OpenFile::load(path, &mut self.picker)?;
-        file.pane = self.active_pane();
+        (file.pane, file.mode) = (self.active_pane(), self.modal.mode);
         let server = file.is_text() && crate::lsp::server_for(&file.path).is_some();
         if server
             && self.trusted(false)
@@ -1251,6 +1260,7 @@ impl App {
                 .active_tab
                 .and_then(|index| self.open_files.get(index))
                 .is_none_or(|file| !file.is_text())
+            || self.viewing()
         {
             return;
         }
