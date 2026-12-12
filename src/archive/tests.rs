@@ -60,7 +60,12 @@ fn listing(folder: &Path) -> Vec<String> {
     fn walk(folder: &Path, base: &Path, found: &mut Vec<String>) {
         for entry in fs::read_dir(folder).unwrap().flatten() {
             let path = entry.path();
-            found.push(path.strip_prefix(base).unwrap().display().to_string());
+            // `/` on every system, the way an archive names its entries.
+            let name = path.strip_prefix(base).unwrap().components();
+            let name: Vec<String> = name
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            found.push(name.join("/"));
             if path.symlink_metadata().unwrap().is_dir() {
                 walk(&path, base, found);
             }

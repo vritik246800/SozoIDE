@@ -123,6 +123,8 @@ impl Home {
             ("ZDOTDIR", self.path().display().to_string()),
             ("TMUX_TMPDIR", self.path().display().to_string()),
             ("TMPDIR", self.path().display().to_string()),
+            // The MCP bridge goes to XDG_RUNTIME_DIR when there is one (the Ubuntu runner has).
+            ("XDG_RUNTIME_DIR", self.path().display().to_string()),
             ("SHELL", "/bin/sh".to_string()),
             ("PS1", "P> ".to_string()),
             ("ENV", String::new()),

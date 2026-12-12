@@ -207,12 +207,14 @@ fn typing_before_i_changes_nothing_in_a_real_pty() {
     sozo.wait(" VIEW ");
     // Keys that type, delete, paste and undo, before `I`: the file stays as it was.
     sozo.send(b"xyz\r\x7f\x16\x1a");
-    sozo.wait("Press I to edit");
-    let text = || std::fs::read_to_string(project.path().join("main.rs")).unwrap();
-    assert_eq!(text(), "fn main() { println!(\"FIRST_FILE_MARK\"); }\n");
-    // `I` edits; Esc reads again and the next keys change nothing more.
+    // `I` edits. Keys arrive in order: with EDIT shown, every key before it was handled. The
+    // status line is not waited for: another message (a missing language server on a runner)
+    // can take its place.
     sozo.send(b"I");
     sozo.wait(" EDIT ");
+    let text = || std::fs::read_to_string(project.path().join("main.rs")).unwrap();
+    assert_eq!(text(), "fn main() { println!(\"FIRST_FILE_MARK\"); }\n");
+    // Esc reads again and the next keys change nothing more.
     sozo.send(b"ok ");
     sozo.send(b"\x1b");
     sozo.wait(" VIEW ");

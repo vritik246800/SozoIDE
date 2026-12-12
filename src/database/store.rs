@@ -831,8 +831,13 @@ mod tests {
     #[test]
     fn a_sqlite_file_opens_in_the_database_panel_and_a_fake_db_stays_binary() {
         let directory = tempfile::tempdir().unwrap();
-        // A real database, under a name with quotes, `;` and `?`.
-        let real = directory.path().join("shop'; DROP?.db");
+        // A real database, under a name with quotes and `;` (and `?` where the system allows it:
+        // Windows refuses it in a file name).
+        let real = directory.path().join(if cfg!(windows) {
+            "shop'; DROP.db"
+        } else {
+            "shop'; DROP?.db"
+        });
         rusqlite::Connection::open(&real)
             .unwrap()
             .execute_batch(
