@@ -239,7 +239,14 @@ fn span_style(style: syntect::highlighting::Style) -> Style {
 /// The icon of a file by its name or extension (`devicons`, Nerd Fonts glyphs) in the nearest
 /// ANSI colour. Unknown types get the plain document icon instead of the crate's `*`.
 pub fn file_icon(path: &Path) -> (char, Color) {
-    let mut icon = devicons::FileIcon::from(path);
+    // Lean has no entry in `devicons`: the λ it gives the functional languages (SML).
+    let lean = path
+        .extension()
+        .is_some_and(|extension| extension == "lean")
+        || path
+            .file_name()
+            .is_some_and(|name| name == "lean-toolchain");
+    let mut icon = devicons::FileIcon::from(if lean { Path::new("file.sml") } else { path });
     if icon == devicons::FileIcon::default() {
         icon = devicons::FileIcon::from(Path::new("file.txt"));
         return (icon.icon, Color::Reset);
@@ -969,6 +976,17 @@ mod tests {
         assert_ne!(unknown, '*');
         assert_eq!(unknown_color, Color::Reset);
         assert!(!matches!(rust_color, Color::Rgb(..) | Color::Indexed(_)));
+    }
+
+    #[test]
+    fn lean_files_have_their_icon_in_the_explorer() {
+        let (plain, _) = file_icon(Path::new("notes.zzz"));
+        for name in ["Main.lean", "lakefile.lean", "lean-toolchain"] {
+            let (icon, color) = file_icon(Path::new(name));
+            assert_eq!(icon, 'λ', "{name}");
+            assert_ne!(icon, plain, "{name}");
+            assert_ne!(color, Color::Reset, "{name}");
+        }
     }
 
     #[test]
