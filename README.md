@@ -471,12 +471,12 @@ Before sending changes, run:
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+cargo nextest run                          # or cargo test; CI runs cargo nextest run --profile ci
 cargo test --release --test first_start   # macOS and Linux: what only a release build does
 bash packaging/security-check.sh           # secrets, local files, workflows, cargo audit, npm audit
 ```
 
-The tests also run with [cargo-nextest](https://nexte.st), each in its own process and never retried (`.config/nextest.toml`): `cargo install --root target/tools --locked cargo-nextest`, then `PATH="$PWD/target/tools/bin:$PATH" cargo nextest run`. Drawn screens are checked against reviewed snapshots in `src/ui/tests/snapshots/` ([insta](https://insta.rs)): when a screen changes on purpose, review the new snapshot with `cargo insta review` before it goes in.
+The tests also run with [cargo-nextest](https://nexte.st), each in its own process and never retried (`.config/nextest.toml`): `cargo install --root target/tools --locked cargo-nextest@0.9.152`, then `PATH="$PWD/target/tools/bin:$PATH" cargo nextest run`. Drawn screens are checked against reviewed snapshots in `src/ui/tests/snapshots/` ([insta](https://insta.rs)): when a screen changes on purpose, review the new snapshot with `cargo insta review` before it goes in.
 
 `security-check.sh` uses `cargo-audit` when it is installed (`cargo install --root target/tools --locked cargo-audit`). The advisories that cannot be fixed yet are listed, each with its reason, in `.cargo/audit.toml`. CI runs the same commands on every pull request and every Monday.
 
@@ -523,14 +523,14 @@ site/         landing page (Astro), published to GitHub Pages; site/scripts capt
 assets/       logo, the screens of this README and syntaxes/, the grammars build.rs adds to the editor (PowerShell under its MIT licence)
 build.rs      joins those grammars to the editor's syntaxes when it builds
 .github/      CI, release and Pages workflows, and repository rulesets
-.githooks/    local pre-commit and pre-push hooks
+.githooks/    local pre-commit, pre-push and commit-msg hooks
 ```
 
 ## Contributing
 
 - Development happens on the `preview` branch. `main` only changes through pull requests with green CI.
 - Open pull requests against `preview`.
-- After cloning, turn on the local hooks: `git config core.hooksPath .githooks`. They refuse commits on `main`, and commits that add secrets, personal paths or local files.
+- After cloning, turn on the local hooks: `git config core.hooksPath .githooks`. They refuse commits on `main`, commits that add secrets, personal paths or local files, and commit messages with a link to an AI assistant's session (a `Co-Authored-By` line is fine).
 - Commit messages start with `create:`, `update:`, `fix:` or `docs:`, followed by a short summary in English.
 - Before a commit, run what the CI runs, in its order: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo test --release --test first_start`, `cargo test --features budgets --bin sozo budgets -- --test-threads=1`, `npm run build --prefix site`, `node site/scripts/check-site.mjs` and `bash packaging/security-check.sh`. The maintainer keeps these steps in a local script; they are all here.
 

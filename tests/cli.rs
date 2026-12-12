@@ -19,12 +19,11 @@ fn help_and_version_are_available_without_starting_the_ui() {
     );
 }
 
-/// The same `--version` in a real terminal, by `expectrl` (Q117): the line, then the end of
-/// the output, then exit code 0. Unix only until the Windows runners prove ConPTY (TODO 0.4.4).
-#[cfg(unix)]
+/// The same `--version` in a real terminal, by `expectrl` (Q117): the line, then exit code 0 —
+/// a pseudo-terminal on macOS and Linux, ConPTY on Windows (TODO 0.4.4).
 #[test]
 fn the_version_prints_the_same_in_a_real_terminal() {
-    use expectrl::{Eof, Expect, Session};
+    use expectrl::{Expect, Session};
     let mut command = Command::new(env!("CARGO_BIN_EXE_sozo"));
     command.arg("--version");
     let mut session = Session::spawn(command).unwrap();
@@ -32,9 +31,15 @@ fn the_version_prints_the_same_in_a_real_terminal() {
     session
         .expect(format!("sozo {}", env!("CARGO_PKG_VERSION")).as_str())
         .unwrap();
-    session.expect(Eof).unwrap();
-    let status = session.get_process().wait().unwrap();
-    assert!(format!("{status:?}").ends_with(", 0)"), "{status:?}");
+    #[cfg(unix)]
+    {
+        session.expect(expectrl::Eof).unwrap();
+        let status = session.get_process().wait().unwrap();
+        assert!(format!("{status:?}").ends_with(", 0)"), "{status:?}");
+    }
+    // ConPTY keeps the output open until the console closes: the exit code, not the end.
+    #[cfg(windows)]
+    assert_eq!(session.get_process().wait(Some(10_000)).unwrap(), 0);
 }
 
 #[test]
@@ -251,4 +256,65 @@ fn the_launcher_never_puts_the_path_of_the_app_inside_a_command() {
     // Without the command installed, Terminal gets the whole path, again as an argument.
     assert_eq!(lines.last(), Some(&sozo.display().to_string().as_str()));
     assert!(!directory.path().join("pwned").exists() && !folder.join("pwned").exists());
+}
+
+/// `packaging/licenses.sh` in a copy of the project with a fake `cargo`: a failing
+/// `cargo metadata` leaves the list as it was and says to run `cargo fetch`; a working one
+/// replaces it whole (TODO E.4).
+#[cfg(unix)]
+#[test]
+fn the_licence_list_is_never_left_empty_by_a_failing_cargo() {
+    use std::os::unix::fs::PermissionsExt;
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    std::fs::create_dir_all(root.join("packaging")).unwrap();
+    std::fs::create_dir_all(root.join("assets")).unwrap();
+    std::fs::create_dir_all(root.join("bin")).unwrap();
+    std::fs::copy(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/packaging/licenses.sh"),
+        root.join("packaging/licenses.sh"),
+    )
+    .unwrap();
+    let list = root.join("assets/licenses.txt");
+    std::fs::write(&list, "old 1.0.0 MIT\n").unwrap();
+    let cargo = |body: &str| {
+        let path = root.join("bin/cargo");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let run = || {
+        Command::new("/bin/bash")
+            .arg(root.join("packaging/licenses.sh"))
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", root.join("bin").display()),
+            )
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let leftovers = || std::fs::read_dir(root.join("assets")).unwrap().count();
+
+    cargo("echo 'error: crate not downloaded' >&2; exit 101");
+    let failed = run();
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("cargo fetch"));
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), "old 1.0.0 MIT\n");
+    assert_eq!(leftovers(), 1, "no temporary file left behind");
+
+    // Valid JSON with no crates: still not written.
+    cargo(r#"echo '{"packages": []}'"#);
+    assert!(!run().status.success());
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), "old 1.0.0 MIT\n");
+
+    cargo(
+        r#"echo '{"packages": [{"name": "zeta", "version": "2.0.0", "license": "MIT"}, {"name": "alpha", "version": "1.0.0"}]}'"#,
+    );
+    let wrote = run();
+    assert!(wrote.status.success(), "{wrote:?}");
+    assert_eq!(
+        std::fs::read_to_string(&list).unwrap(),
+        "alpha 1.0.0 see its repository\nzeta 2.0.0 MIT\n"
+    );
+    assert_eq!(leftovers(), 1);
 }

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Commits say that Claude helped (the Co-Authored-By line) but never carry a link to a Claude
+# session: it is private to the person who ran it (CLAUDE.md §9).
+if grep -Eiq 'claude-session:|claude\.ai/code/session_' "$1"; then
+    echo "The commit message has a Claude session link: keep only the Co-Authored-By line." >&2
+    exit 1
+fi

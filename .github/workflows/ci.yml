@@ -35,7 +35,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      # cargo-nextest (Q117): each test in its own process, every failure in one run and never a
+      # retry (profile `ci` of .config/nextest.toml). Into ~/.cargo/bin, which the cache keeps.
+      - run: cargo install --locked cargo-nextest@0.9.152
+      - run: cargo nextest run --profile ci
       # What only a release build does: the first start and an update refused by its checksum.
       - if: runner.os != 'Windows'
         run: cargo test --release --test first_start
