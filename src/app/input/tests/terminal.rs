@@ -325,7 +325,13 @@ fn a_click_in_a_split_pane_works_in_that_shell() {
         .collect();
     assert_eq!(tabs.len(), 1, "the split is one tab");
     let top = terminal_lines(&terminal)[usize::from(app.regions.bottom_terminal.y)].clone();
-    assert!(top.contains(" 1 | 2 x "), "{top}");
+    // Each shell's own label (cmd.exe titles its shell on Windows, E109).
+    let both = format!(
+        " {} | {} x ",
+        app.bottom_terminal.label(0),
+        app.bottom_terminal.label(1)
+    );
+    assert!(top.contains(&both), "{top}");
     // A click in the right half works in the second shell, in the left half in the first:
     // the tab stays the same.
     let area = app.regions.bottom_terminal;
