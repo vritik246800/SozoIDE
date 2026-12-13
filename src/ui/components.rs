@@ -134,6 +134,18 @@ fn push_span(spans: &mut Vec<Span<'static>>, text: &str, style: Style) {
     }
 }
 
+/// The mode of the editor as its title and the status bar show it (F48, `DESIGN.md` §1.1).
+pub(crate) fn mode_span(mode: crate::editor::Mode) -> Span<'static> {
+    let colour = match mode {
+        crate::editor::Mode::View => Color::Blue,
+        crate::editor::Mode::Edit => Color::Green,
+    };
+    Span::styled(
+        format!(" {} ", mode.label()),
+        Style::default().fg(colour).add_modifier(Modifier::BOLD),
+    )
+}
+
 pub(crate) fn panel_block(title: String, focused: bool) -> Block<'static> {
     Block::default()
         .title(Line::from(title))

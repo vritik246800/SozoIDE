@@ -1,5 +1,7 @@
+mod agents;
 mod animation;
 mod app;
+mod archive;
 mod branding;
 #[cfg(test)]
 mod budgets;
@@ -9,6 +11,7 @@ mod debug;
 mod editor;
 mod git;
 mod lsp;
+mod mcp;
 mod media;
 mod process;
 #[cfg(test)]
@@ -50,6 +53,9 @@ fn main() -> Result<()> {
             return Ok(());
         }
         cli::Request::Open { root, file } => (root, file),
+        cli::Request::Uninstall => std::process::exit(update::uninstall::run()),
+        // The MCP server for an AI CLI (F55): stdio only, no interface.
+        cli::Request::Mcp(options) => return mcp::serve(options),
     };
     let mut app = App::with_picker(root, image_picker(), true)?;
     // The interface came up: the version before an update is no longer kept (TODO 6.1.2).
@@ -98,6 +104,7 @@ fn restore_terminal() {
     let _ = execute!(
         stdout,
         LeaveAlternateScreen,
+        crossterm::cursor::SetCursorStyle::DefaultUserShape,
         DisableMouseCapture,
         crossterm::cursor::Show
     );
@@ -188,6 +195,7 @@ fn tmux_passthrough_reaches_a_client() -> bool {
 }
 
 fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> Result<()> {
+    let mut shape = None;
     while !app.should_quit {
         app.tick();
         terminal.draw(|frame| {
@@ -206,6 +214,16 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> 
             }
             _ => {}
         }
+        // A block cursor while reading, a bar while editing, where the terminal can (F48).
+        if app.cursor_shape() != shape {
+            shape = app.cursor_shape();
+            let style = match shape {
+                Some(true) => crossterm::cursor::SetCursorStyle::SteadyBar,
+                Some(false) => crossterm::cursor::SetCursorStyle::SteadyBlock,
+                None => crossterm::cursor::SetCursorStyle::DefaultUserShape,
+            };
+            let _ = execute!(terminal.backend_mut(), style);
+        }
         // Copied text also goes to the terminal's clipboard, which works over SSH.
         if let Some(text) = app.clipboard.take() {
             let backend = terminal.backend_mut();
@@ -220,6 +238,7 @@ fn run(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> 
                     app.handle_key(key);
                 }
                 Event::Mouse(mouse) => app.handle_mouse(mouse),
+                Event::Paste(text) if app.report.is_some() => app.report_paste(&text),
                 Event::Paste(text) if app.name_prompt.is_some() => app.name_paste(&text),
                 Event::Paste(text) if app.search.is_some() && !app.motion.search_closing() => {
                     app.search_paste(&text);

@@ -39,6 +39,30 @@ found=$({
 } | grep -vE "$allowed" | grep -v '^$' | sort -u | cut -c1-200 || true)
 [[ -z $found ]] || fail "possible secret or personal path:"$'\n'"$found"
 
+# 2b. Network hosts (TODO 7.1.4, «no backdoors»): SozoIDE talks only to the `repository` of
+# Cargo.toml, which the code reads from there, never to a model provider. A host written in
+# the program's code fails; the tests may name reserved test hosts (RFC 2606, 6761).
+test_hosts='^(example\.(com|net|org)|[a-z0-9.-]+\.(example|invalid|test)|localhost|127\.0\.0\.1|github\.com|www\.w3\.org)$'
+if ((staged)); then
+    code=$(git diff --cached -U0 --diff-filter=ACMR -- src | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+    allowed_hosts=$test_hosts
+else
+    # The program without its tests: what is before `mod tests {`, outside `tests/` folders.
+    code=$(git ls-files 'src/*.rs' | grep -v '/tests/' | while read -r file; do
+        awk '/^mod tests \{/{exit} {print}' "$file"
+    done)
+    allowed_hosts='^www\.w3\.org$'
+fi
+hosts=$(grep -ohE 'https?://[A-Za-z0-9.-]+' <<<"$code" | sed -E 's#^https?://##' | sort -u | grep -vE "$allowed_hosts" || true)
+[[ -z $hosts ]] || fail "network hosts in the source (only Cargo.toml's repository may be reached):"$'\n'"$hosts"
+
+# 2c. The MCP layer has no network transport (TODO 7.1.4): rmcp without HTTP, SSE or OAuth.
+if ! ((staged)) && command -v cargo >/dev/null; then
+    rmcp=$(cargo tree -e features -i rmcp --offline 2>/dev/null | grep -oE 'rmcp feature "[a-z_-]+"' | sort -u || true)
+    banned=$(grep -E '"(transport-streamable-http|server-side-http|client-side-sse|reqwest|__reqwest|auth|transport-io|transport-child-process|which-command|skills-fs)' <<<"$rmcp" || true)
+    [[ -z $banned ]] || fail "rmcp has a network or process feature:"$'\n'"$banned"
+fi
+
 if ((staged)); then
     exit "$failed"
 fi

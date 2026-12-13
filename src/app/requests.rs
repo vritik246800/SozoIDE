@@ -1,9 +1,29 @@
 //! What the Database and Source Control panels ask of the app, which owns the clipboard, the
 //! editor and the project folder.
 
-use super::App;
+use super::{App, Focus, Terminals};
 
 impl App {
+    /// The text programs in the terminals put on the clipboard (OSC 52, F37).
+    pub(super) fn tick_terminal_clipboard(&mut self) {
+        let copied = [&mut self.bottom_terminal, &mut self.right_terminal]
+            .into_iter()
+            .flat_map(Terminals::take_copied)
+            .collect::<Vec<_>>();
+        for text in copied {
+            self.copy(text);
+        }
+    }
+
+    /// The terminals of the panel `focus` names.
+    pub fn terminals(&mut self, focus: Focus) -> &mut Terminals {
+        if focus == Focus::RightTerminal {
+            &mut self.right_terminal
+        } else {
+            &mut self.bottom_terminal
+        }
+    }
+
     pub(super) fn panel_requests(&mut self) {
         // Copy SQL in the SQL tab.
         if let Some(text) = self.database.copy_request.take() {

@@ -352,3 +352,75 @@ fn ctrl_click_opens_a_file_of_the_project_or_a_web_address_and_nothing_else() {
         assert_eq!(app.open_files.len(), tabs);
     }
 }
+
+/// F04: the split of a terminal follows where its panel sits — side by side under the
+/// editor, one above the other on a side — and turns by itself when the panel moves, with the
+/// split already made; the button and the shells are drawn the same way.
+#[test]
+fn a_terminal_split_turns_with_the_side_its_panel_sits_on() {
+    let (mut app, mut terminal) = drawn(120, 40);
+    show_all(&mut app, &mut terminal);
+    assert!(
+        !app.bottom_terminal.stacked,
+        "under the editor: side by side"
+    );
+    assert!(
+        app.right_terminal.stacked,
+        "on the right: one above the other"
+    );
+    app.split_terminal(Focus::BottomTerminal);
+    draw(&mut app, &mut terminal);
+    let area = app.regions.bottom_terminal;
+    let half_width = app.bottom_terminal.current().size();
+    assert!(
+        half_width.0 < area.width / 2 + 1,
+        "{half_width:?} in {area:?}"
+    );
+
+    // Moved to the left edge of the window: it stacks, already split.
+    app.tiles = app
+        .tiles
+        .clone()
+        .moved(Panel::BottomTerminal, None, DropZone::Left);
+    draw(&mut app, &mut terminal);
+    draw(&mut app, &mut terminal);
+    assert!(app.bottom_terminal.stacked);
+    let area = app.regions.bottom_terminal;
+    let size = app.bottom_terminal.current().size();
+    assert!(
+        size.1 < area.height / 2 + 1 && size.0 + 2 >= area.width - 1,
+        "{size:?} in {area:?}"
+    );
+    let buffer = terminal.backend().buffer().clone();
+    let middle = (area.x + 1..area.right() - 1)
+        .filter(|x| (area.y + 1..area.bottom() - 1).any(|y| buffer[(*x, y)].symbol() == "─"))
+        .count();
+    assert!(
+        middle as u16 >= area.width - 3,
+        "a line across between the shells"
+    );
+    let title: String = (area.x..area.right())
+        .map(|x| buffer[(x, area.y)].symbol())
+        .collect();
+    assert!(
+        title.contains('\u{f0c9}'),
+        "the button says stacked: {title}"
+    );
+
+    // And back under the editor: side by side again.
+    app.tiles =
+        app.tiles
+            .clone()
+            .moved(Panel::BottomTerminal, Some(Panel::Editor), DropZone::Bottom);
+    draw(&mut app, &mut terminal);
+    draw(&mut app, &mut terminal);
+    assert!(!app.bottom_terminal.stacked);
+    let area = app.regions.bottom_terminal;
+    let title: String = (area.x..area.right())
+        .map(|x| terminal.backend().buffer()[(x, area.y)].symbol().to_owned())
+        .collect();
+    assert!(
+        title.contains('\u{f0db}'),
+        "the button says side by side: {title}"
+    );
+}

@@ -552,3 +552,205 @@ fn a_document_ticks_its_tasks_follows_links_to_headings_and_notes_and_lists_its_
     assert_eq!(rows.len(), 1, "the one heading of index.md");
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
 }
+
+#[test]
+fn opening_a_sqlite_file_shows_its_tables() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("shop.db");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("CREATE TABLE orders (id INTEGER);")
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let mut app = test_app();
+    app.open_file(path.clone()).unwrap();
+    assert!(app.open_files.is_empty(), "not a tab of text");
+    assert!(app.show_database && app.focus == Focus::Database);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let panel = app.database.panel.blocking_lock();
+        if panel.catalog.is_some() || panel.error.is_some() {
+            assert_eq!(panel.error, None);
+            assert!(panel.catalog.as_ref().unwrap().object("orders").is_some());
+            assert!(panel.active_config().is_some_and(|c| c.temporary));
+            break;
+        }
+        drop(panel);
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the tables never came"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Nothing was written to the file by opening it.
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    // A file named .db that is not one stays a binary file.
+    let fake = directory.path().join("fake.db");
+    std::fs::write(&fake, [0u8, 159, 146, 150]).unwrap();
+    let error = app.open_file(fake).unwrap_err().to_string();
+    assert!(error.contains("binary file"), "{error}");
+}
+
+#[test]
+fn every_kind_of_tab_scrolls_both_ways_without_wrap() {
+    let directory = tempfile::tempdir().unwrap();
+    let write = |name: &str, bytes: &[u8]| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let long = |line: &str| {
+        (0..200)
+            .map(|row| format!("{row} {}", line.repeat(20)))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let edges = (0..30)
+        .map(|index| format!("  Stage{index} --> Stage{}", index + 1))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let text_kinds = [
+        write("a.rs", long("let wide = 1; ").as_bytes()),
+        write("a.md", long("**wide** words ").as_bytes()),
+        write("a.csv", long("a,b,c,").as_bytes()),
+        write("a.mmd", format!("graph LR\n{edges}\n").as_bytes()),
+        // Over 5 MB: read only, without colours.
+        write(
+            "big.log",
+            format!("{}\n", "y".repeat(300)).repeat(21_000).as_bytes(),
+        ),
+    ];
+    let (mut app, mut terminal) = drawn(60, 20);
+    app.show_explorer = false;
+    for path in text_kinds {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        app.open_file(path).unwrap();
+        let index = app.active_tab.unwrap();
+        assert_eq!(app.open_files[index].read_only, name == "big.log", "{name}");
+        // Without wrap (Markdown wraps by default: `wrap_markdown`).
+        if app.open_files[index].wrap {
+            app.open_files[index].toggle_wrap();
+        }
+        draw(&mut app, &mut terminal);
+        let body = app.regions.pane_bodies[0];
+        let inside = (body.x + body.width / 2, body.y + body.height / 2);
+        mouse(&mut app, MouseEventKind::ScrollDown, inside.0, inside.1);
+        draw(&mut app, &mut terminal);
+        assert!(app.open_files[index].scroll > 0, "{name} scrolls down");
+        app.handle_mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column: inside.0,
+            row: inside.1,
+            modifiers: KeyModifiers::SHIFT,
+        });
+        mouse(&mut app, MouseEventKind::ScrollRight, inside.0, inside.1);
+        draw(&mut app, &mut terminal);
+        assert!(
+            app.open_files[index].scroll_x > 0,
+            "{name} scrolls sideways"
+        );
+        // The bars: the bottom of the right border is the end, the start of the bottom one
+        // the first column.
+        let file = &app.open_files[index];
+        let (rows, height) = (file.display_rows(), usize::from(body.height - 2));
+        mouse(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Left),
+            body.right() - 1,
+            body.bottom() - 2,
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            body.right() - 1,
+            body.bottom() - 2,
+        );
+        assert_eq!(
+            usize::from(app.open_files[index].scroll),
+            rows - height,
+            "{name}"
+        );
+        let gutter = app.open_files[index].lines.len().to_string().len() as u16 + 3;
+        let start = body.x + 1 + gutter;
+        mouse(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Left),
+            start,
+            body.bottom() - 1,
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            start,
+            body.bottom() - 1,
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Up(MouseButton::Left),
+            start,
+            body.bottom() - 1,
+        );
+        assert_eq!(app.open_files[index].scroll_x, 0, "{name}");
+        assert!(
+            !app.open_files[index].dirty,
+            "{name}: the bars change nothing"
+        );
+    }
+    // A zoomed picture and SVG, and a zoomed page of a PDF drawn whole, scroll both ways.
+    let picture = directory.path().join("p.png");
+    image::RgbaImage::from_fn(64, 64, |x, y| {
+        image::Rgba([(x * 4) as u8, (y * 4) as u8, 0, 255])
+    })
+    .save(&picture)
+    .unwrap();
+    let svg = write(
+        "s.svg",
+        br#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect x="0" y="0" width="32" height="64" fill="red"/><rect x="0" y="32" width="64" height="32" fill="blue"/></svg>"#,
+    );
+    for path in [picture, svg] {
+        app.open_file(path.clone()).unwrap();
+        let index = app.active_tab.unwrap();
+        draw(&mut app, &mut terminal);
+        let body = app.regions.pane_bodies[0];
+        let inside = (body.x + body.width / 2, body.y + body.height / 2);
+        let shown = |app: &mut App| {
+            app.open_files[index]
+                .media
+                .as_mut()
+                .unwrap()
+                .lines(40, 12)
+                .to_vec()
+        };
+        mouse(&mut app, MouseEventKind::ScrollUp, inside.0, inside.1);
+        mouse(&mut app, MouseEventKind::ScrollUp, inside.0, inside.1);
+        let zoomed = shown(&mut app);
+        mouse(&mut app, MouseEventKind::ScrollDown, inside.0, inside.1);
+        let down = shown(&mut app);
+        assert_ne!(down, zoomed, "{} scrolls down when zoomed", path.display());
+        mouse(&mut app, MouseEventKind::ScrollRight, inside.0, inside.1);
+        assert_ne!(shown(&mut app), down, "{} scrolls sideways", path.display());
+    }
+    let pdf = write("d.pdf", &crate::editor::sample_pdf(2));
+    app.open_file(pdf).unwrap();
+    let index = app.active_tab.unwrap();
+    draw(&mut app, &mut terminal);
+    let body = app.regions.pane_bodies[0];
+    let inside = (body.x + body.width / 2, body.y + body.height / 2);
+    app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+    let centre = app.open_files[index].pdf.as_ref().unwrap().centre;
+    mouse(&mut app, MouseEventKind::ScrollDown, inside.0, inside.1);
+    let down = app.open_files[index].pdf.as_ref().unwrap().centre;
+    assert!(
+        down.1 > centre.1 && down.0 == centre.0,
+        "{centre:?} {down:?}"
+    );
+    mouse(&mut app, MouseEventKind::ScrollRight, inside.0, inside.1);
+    let right = app.open_files[index].pdf.as_ref().unwrap().centre;
+    assert!(right.0 > down.0, "{down:?} {right:?}");
+    assert_eq!(
+        app.open_files[index].page().unwrap().0,
+        0,
+        "a zoomed page does not turn"
+    );
+}

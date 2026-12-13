@@ -11,3 +11,4 @@ pub(crate) mod view;
 pub use builder::*;
 pub use model::*;
 pub use panel::*;
+pub use store::is_sqlite_file;

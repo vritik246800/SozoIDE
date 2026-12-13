@@ -7,20 +7,25 @@ use std::path::{Path, PathBuf};
 /// The programs each file starts, outside its tests: the table of `SECURITY.md` §10.3. A new
 /// `Command::new` goes there first, with where its arguments come from, its time limit and
 /// its input, and then here.
-const PROGRAMS: [(&str, usize); 13] = [
+const PROGRAMS: [(&str, usize); 18] = [
     ("src/app/marks.rs", 3),
     ("src/app/mod.rs", 5),
+    ("src/budgets.rs", 1),
     ("src/debug/mod.rs", 6),
     ("src/git/operations.rs", 1),
     ("src/lsp/client.rs", 1),
     ("src/lsp/requests.rs", 1),
     ("src/main.rs", 1),
+    ("src/mcp/client.rs", 1),
+    ("src/mcp/tools.rs", 1),
     ("src/media/captions.rs", 1),
     ("src/media/video.rs", 3),
-    ("src/terminal/mod.rs", 4),
+    ("src/terminal/mod.rs", 5),
     ("src/update/deps.rs", 5),
     ("src/update/install.rs", 12),
     ("src/update/mod.rs", 1),
+    ("src/update/report.rs", 2),
+    ("src/update/uninstall.rs", 3),
 ];
 
 /// Files that were over the limit when it was set: they only get smaller.
@@ -129,5 +134,67 @@ fn no_file_grows_past_its_limit() {
             lines <= limit,
             "{name} has {lines} lines: the limit is {limit}"
         );
+    }
+}
+
+/// The MCP tools `sozo --mcp` offers are the closed list the README documents, which is also
+/// the table of `SECURITY.md` «Agentes e MCP» (TODO 7.1.4): a new tool fails here until it is
+/// written in both.
+#[test]
+fn the_mcp_tools_are_exactly_the_documented_ones() {
+    let source = code(&root().join("src/mcp/tools.rs"));
+    let offered: Vec<&str> = source
+        .split("name: \"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    let readme = std::fs::read_to_string(root().join("README.md")).unwrap();
+    let table = readme
+        .split("| MCP tool |")
+        .nth(1)
+        .expect("the README has the table of MCP tools");
+    let documented: Vec<&str> = table
+        .lines()
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .filter_map(|line| line.split('`').nth(1))
+        .collect();
+    assert!(offered.len() >= 9, "the tools were not found in tools.rs");
+    assert_eq!(
+        offered, documented,
+        "an MCP tool is not in the README table, or the other way round"
+    );
+}
+
+/// SozoIDE never reads, keeps or passes an AI CLI's credentials (TODO 8.1.1, Q115, Q116): no
+/// file, keychain item or variable where they live is named in the program.
+#[test]
+fn sozoide_never_touches_ai_cli_credentials() {
+    let mut sources = Vec::new();
+    files(&root().join("src"), &["rs"], &mut sources);
+    let forbidden = [
+        ".credentials.json",
+        "Claude Code-credentials",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        ".codex/auth.json",
+        ".gemini/oauth_creds.json",
+        "opencode/auth.json",
+        "claude -p",
+        "\"--print\"",
+    ];
+    for path in sources {
+        let code = code(&path);
+        for name in forbidden {
+            assert!(
+                !code.contains(name),
+                "{} names {name}: SozoIDE never touches an AI CLI's credentials nor starts one",
+                self::name(&path)
+            );
+        }
     }
 }

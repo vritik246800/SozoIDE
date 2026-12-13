@@ -13,8 +13,8 @@ use crate::{
 };
 
 use super::{
-    Action, App, DropZone, EntryAction, Focus, HelpTab, NotesFilter, Overlay, Panel, PanelDrag,
-    SplitDirection, TUTORIAL_STEPS, TabDrag, TerminalSelection, video_areas,
+    Action, App, DropZone, EntryAction, Focus, HelpTab, MAX_PANES, NotesFilter, Overlay, Panel,
+    PanelDrag, SplitDirection, TUTORIAL_STEPS, TabDrag, TerminalSelection, video_areas,
 };
 
 mod dialogs;
@@ -71,6 +71,13 @@ impl App {
             self.handle_confirm_key(key);
             return;
         }
+        // An AI CLI's request waiting for Enter, then the Agents panel (F55, F56).
+        if self.mcp.consent.is_some() {
+            return self.handle_consent_key(key);
+        }
+        if self.mcp.panel.is_some() && action != Some(Action::Agents) {
+            return self.handle_agents_key(key);
+        }
         if self.project_choice.is_some() {
             self.handle_choice_key(key);
             return;
@@ -78,6 +85,12 @@ impl App {
         if self.entry_menu.is_some() {
             self.handle_menu_key(key.code);
             return;
+        }
+        if self.archive.is_some() {
+            return self.handle_archive_key(key);
+        }
+        if self.report.is_some() {
+            return self.handle_report_key(key);
         }
         // The dialogs of TODO 2.1–2.2: a replace waiting for Enter, a file changed on disk,
         // Go to line, and the file finder or the palette.
@@ -212,6 +225,10 @@ impl App {
                 } else {
                     Focus::Editor
                 };
+                return;
+            }
+            Some(Action::Agents) => {
+                self.toggle_agents_panel();
                 return;
             }
             Some(Action::Database) => {

@@ -87,6 +87,10 @@ pub struct ConnectionConfig {
     pub username: Option<String>,
     #[serde(default, skip_serializing_if = "Tls::is_default")]
     pub tls: Tls,
+    /// A SQLite file opened from the Explorer (F07, Q108): never written to
+    /// `connections.toml` until it is saved from its form.
+    #[serde(skip)]
+    pub temporary: bool,
 }
 
 /// How a connection to a server is encrypted (TODO 4.1.10): the `sslmode` of PostgreSQL and the
@@ -509,6 +513,7 @@ impl ConnectionForm {
             port,
             username: nonempty(&self.username),
             tls: self.tls,
+            temporary: false,
         })
     }
 

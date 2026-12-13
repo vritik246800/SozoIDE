@@ -31,7 +31,8 @@
           { "context": "Test (ubuntu-latest)" },
           { "context": "Test (macos-latest)" },
           { "context": "Test (windows-latest)" },
-          { "context": "Landing page" }
+          { "context": "Landing page" },
+          { "context": "Security", "integration_id": 15368 }
         ]
       }
     }

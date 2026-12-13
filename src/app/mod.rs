@@ -17,10 +17,13 @@ use crate::{
     update::{Notes, UpdateState, Updater, Welcome, deps, notes_since},
 };
 
+mod agents;
+mod archive;
 mod arrange;
 mod blame;
 mod code;
 mod debugging;
+mod diagram;
 mod editing;
 mod explorer;
 mod finder;
@@ -29,12 +32,20 @@ mod intellisense;
 mod keys;
 mod layout;
 mod marks;
+mod mcp;
+mod modal;
 mod motion;
+mod panes;
+mod report;
 mod requests;
+mod resize;
 mod session;
 mod tasks;
+mod tools;
 mod tree;
 
+pub use agents::folder_name as agents_folder;
+pub use archive::{ArchiveDialog, ArchiveStep};
 pub use code::{ActionMenu, EditPreview, RenameBox};
 pub use debugging::{DebugConfirm, DebugInput, DebugInputKind, DebugTarget};
 #[cfg(test)]
@@ -49,13 +60,21 @@ pub use intellisense::{Completion, PreviewRow, SHOWN_ITEMS, goal_names};
 pub use keys::{Action, KeyEditor, Keymap};
 use layout::{Divider, TabDrag, inner_size};
 pub use layout::{
-    DropZone, Focus, NotesFilter, Overlay, Panel, PanelDrag, Regions, Split, SplitDirection,
-    TabBar, TerminalSelection, Tile, video_areas,
+    DropZone, Focus, NotesFilter, Overlay, Panel, PanelDrag, Regions, SplitDirection, TabBar,
+    TerminalSelection, Tile, video_areas,
 };
+pub use mcp::{Item as McpItem, ServerState};
+#[cfg(test)]
+pub use mcp::{Pending, ServerView};
+#[cfg(test)]
+pub use modal::modal_for_tests;
 pub(crate) use motion::AppMotion;
 #[cfg(test)]
 pub(crate) use motion::NOTICE_LIFE;
+pub use panes::{Grid, MAX_PANES, PaneTree};
+pub use report::{Field as ReportField, ReportDialog};
 pub use tasks::{Dependencies, HelpTab, Setup};
+pub use tools::{SettingsTab, ToolsTab, open_in_browser};
 pub use tree::ExplorerAction;
 
 /// How often the open files and the Explorer are compared with the disk.
@@ -79,11 +98,13 @@ pub const TUTORIAL_STEPS: usize = 7;
 /// Nerd Fonts glyphs by their `nerd_fonts` name. Copied instead of `NerdFonts::load()`, which
 /// reads its table at runtime from the build machine's cargo registry and panics on every other
 /// machine (ERRORS.md E10); a test keeps them equal to the crate's table.
-const ICONS: [(&str, char); 4] = [
+const ICONS: [(&str, char); 6] = [
     ("custom-folder", '\u{e5ff}'),
     ("dev-git_branch", '\u{e725}'),
     ("custom-folder_open", '\u{e5fe}'),
     ("dev-terminal", '\u{e795}'),
+    ("fa-columns", '\u{f0db}'),
+    ("fa-bars", '\u{f0c9}'),
 ];
 
 pub struct App {
@@ -180,6 +201,10 @@ pub struct App {
     pub name_prompt: Option<NamePrompt>,
     /// The Properties dialog of an Explorer entry (F30).
     pub properties: Option<PropertiesDialog>,
+    /// Extracting or compressing from the Explorer's menu (F50).
+    pub archive: Option<ArchiveDialog>,
+    /// «Report issue» from About (F53).
+    pub report: Option<report::ReportDialog>,
     pub splash_visible: bool,
     pub motion: AppMotion,
     pub updater: Updater,
@@ -247,10 +272,12 @@ pub struct App {
     /// F33: Help's tab and the Dependencies tab.
     pub help_tab: tasks::HelpTab,
     pub dependencies: Option<tasks::Dependencies>,
+    /// Help's Settings and Tools tabs (F52, F51).
+    pub tabs: tools::HelpTabs,
     /// The last text copied here, for Ctrl+V when the system clipboard cannot be read.
     copied: Option<String>,
-    /// The file or folder Copy or Cut (true) kept in the Explorer, for Paste.
-    pub file_clipboard: Option<(PathBuf, bool)>,
+    /// The files and folders Copy or Cut (true) kept in the Explorer, for Paste.
+    pub file_clipboard: Option<(Vec<PathBuf>, bool)>,
     /// When the open files and the folders on screen were last compared with the disk, and the
     /// modification times of those folders.
     watched: Instant,
@@ -286,8 +313,9 @@ pub struct App {
     saved_session: Option<session::Session>,
     /// The last time the wheel turned a PDF page: one page per gesture, not per event.
     page_turned: Option<Instant>,
-    pub split: Option<Split>,
-    pub tab_bars: [TabBar; 2],
+    /// The editor in more than one pane (F19); none when it is whole.
+    pub grid: Option<Grid>,
+    pub tab_bars: [TabBar; MAX_PANES],
     tab_drag: Option<TabDrag>,
     splash_until: Instant,
     picker: Picker,
@@ -299,6 +327,12 @@ pub struct App {
     /// The Setup dialog is waiting for the splash to end, and what it shows (F36).
     setup_due: bool,
     pub setup: Option<Setup>,
+    /// Reading or editing (F48); the unit tests' app always edits unless a test turns it on.
+    pub modal: modal::Modal,
+    /// The diagram in the viewer (F49).
+    pub diagram_view: Option<diagram::DiagramFocus>,
+    /// The MCP layer and the agents: servers, bridge, requests, consent, panel (F55, F56).
+    pub mcp: mcp::Mcp,
 }
 
 impl App {
@@ -314,6 +348,7 @@ impl App {
         // Without the tmux it needs, the terminals are the plain ones (F38).
         let tmux = settings && updater.tmux() && deps::tmux_usable();
         let sessions = |panel| tmux.then(|| tmux_prefix(&root, panel));
+        let mcp = mcp::Mcp::new(splash && !cfg!(test)); // Before the terminals: they get its bridge.
         let bottom_terminal = Terminals::new(&root, 1, sessions("bottom"));
         let right_terminal = Terminals::new(&root, RIGHT_TERMINALS, sessions("right"));
         let keys_path = keys::keys_path();
@@ -402,6 +437,8 @@ impl App {
             entry_menu: None,
             name_prompt: None,
             properties: None,
+            archive: None,
+            report: None,
             splash_visible: splash,
             motion: AppMotion::new(now, splash),
             updater,
@@ -420,6 +457,7 @@ impl App {
             task_running: false,
             help_tab: tasks::HelpTab::default(),
             dependencies: None,
+            tabs: tools::HelpTabs::default(),
             lsp: crate::lsp::Lsp::new(lsp_root, !cfg!(test)),
             // Debug builds keep no sessions: nothing to remember the answer in, so no question.
             trust: session::sessions_path().is_none().then_some(true),
@@ -461,8 +499,8 @@ impl App {
             sessions: session::sessions_path(),
             saved_session: None,
             page_turned: None,
-            split: None,
-            tab_bars: [TabBar::default(); 2],
+            grid: None,
+            tab_bars: [TabBar::default(); MAX_PANES],
             tab_drag: None,
             splash_until: now + Duration::from_millis(1400),
             picker,
@@ -471,6 +509,9 @@ impl App {
             terminal_mouse: None,
             setup_due,
             setup: None,
+            modal: modal::Modal::new(crate::settings::get().modal_editing && !cfg!(test)),
+            diagram_view: None,
+            mcp,
         };
         app.refresh_entries()?;
         app.restore_session()?;
@@ -560,6 +601,7 @@ impl App {
             self.save_session();
         }
         self.tick_properties();
+        self.tick_archive();
         self.tick_entries();
         match self.git_changes_reader.as_ref().map(Receiver::try_recv) {
             Some(Ok(changes)) => {
@@ -579,6 +621,7 @@ impl App {
         self.database.tick_at(now);
         self.git.tick_at(now);
         self.panel_requests();
+        self.tick_mcp();
         self.sync_twins();
         self.tick_update();
     }
@@ -894,26 +937,6 @@ impl App {
         }
     }
 
-    /// The text programs in the terminals put on the clipboard (OSC 52, F37).
-    fn tick_terminal_clipboard(&mut self) {
-        let copied = [&mut self.bottom_terminal, &mut self.right_terminal]
-            .into_iter()
-            .flat_map(Terminals::take_copied)
-            .collect::<Vec<_>>();
-        for text in copied {
-            self.copy(text);
-        }
-    }
-
-    /// The terminals of the panel `focus` names.
-    pub fn terminals(&mut self, focus: Focus) -> &mut Terminals {
-        if focus == Focus::RightTerminal {
-            &mut self.right_terminal
-        } else {
-            &mut self.bottom_terminal
-        }
-    }
-
     /// Ctrl+V and Paste in the editor: the system clipboard, or the last text copied here.
     pub(super) fn paste_clipboard(&mut self) {
         let text = if cfg!(test) {
@@ -963,6 +986,9 @@ impl App {
 
     /// Cut, Copy or Paste from the editor's menu.
     pub(super) fn editor_action(&mut self, action: EntryAction) {
+        if matches!(action, EntryAction::Cut | EntryAction::Paste) && self.viewing() {
+            return;
+        }
         let Some(file) = self
             .active_tab
             .and_then(|index| self.open_files.get_mut(index))
@@ -1023,6 +1049,9 @@ impl App {
             self.focus = Focus::Editor;
             return Ok(());
         }
+        if crate::database::is_sqlite_file(&path) {
+            return self.open_database_file(path);
+        }
         // A text file this large is read whole into memory: say so and wait for Enter (R11).
         if crate::editor::is_huge_text(&path) {
             self.name_prompt = Some(NamePrompt {
@@ -1039,7 +1068,7 @@ impl App {
     /// Opens `path` in a new tab, whatever its size.
     pub(super) fn open_file_now(&mut self, path: PathBuf) -> Result<()> {
         let mut file = OpenFile::load(path, &mut self.picker)?;
-        file.pane = self.active_pane();
+        (file.pane, file.mode) = (self.active_pane(), self.modal.mode);
         let server = file.is_text() && crate::lsp::server_for(&file.path).is_some();
         if server
             && self.trusted(false)
@@ -1104,153 +1133,13 @@ impl App {
         }
     }
 
-    /// The pane with the focus: the one that shows the active tab.
-    pub fn active_pane(&self) -> usize {
-        self.active_tab
-            .and_then(|index| self.open_files.get(index))
-            .map_or(0, |file| file.pane)
-    }
-
-    /// The tabs of `pane`, in the order they were opened.
-    pub fn pane_tabs(&self, pane: usize) -> Vec<usize> {
-        (0..self.open_files.len())
-            .filter(|index| self.open_files[*index].pane == pane)
-            .collect()
-    }
-
-    /// The tab on screen in `pane`.
-    pub fn shown_tab(&self, pane: usize) -> Option<usize> {
-        if pane == self.active_pane() {
-            self.active_tab
-        } else {
-            self.split.map(|split| split.other)
-        }
-    }
-
-    /// Shows tab `index` in its pane and gives that pane the focus.
-    pub fn select_tab(&mut self, index: usize) {
-        let pane = |tab: usize| self.open_files.get(tab).map(|file| file.pane);
-        if let Some(active) = self.active_tab
-            && pane(active) != pane(index)
-            && let Some(split) = &mut self.split
-        {
-            split.other = active;
-        }
-        self.active_tab = Some(index);
-    }
-
-    /// The zone a dragged tab would land in, for the preview.
-    pub fn tab_drop_zone(&self) -> Option<DropZone> {
-        self.tab_drag.and_then(|drag| drag.zone)
-    }
-
-    /// An edge splits the editor: the tab goes to a new pane on that side and the other tabs
-    /// stay in the first one. Once split, a pane takes the tab.
-    fn drop_tab(&mut self, drag: TabDrag, zone: DropZone) {
-        let tab = drag.tab;
-        if tab >= self.open_files.len() {
-            return;
-        }
-        let direction = match zone {
-            DropZone::Center => return self.select_tab(tab),
-            DropZone::Pane(pane) => return self.move_tab(tab, pane, drag.previous),
-            DropZone::Left | DropZone::Right => SplitDirection::Columns,
-            DropZone::Top | DropZone::Bottom => SplitDirection::Rows,
-        };
-        if self.split.is_some() || self.open_files.len() < 2 {
-            return;
-        }
-        let pane = usize::from(matches!(zone, DropZone::Right | DropZone::Bottom));
-        for (index, file) in self.open_files.iter_mut().enumerate() {
-            file.pane = if index == tab { pane } else { 1 - pane };
-        }
-        let other = drag
-            .previous
-            .filter(|previous| *previous != tab && *previous < self.open_files.len())
-            .unwrap_or(usize::from(tab == 0));
-        self.split = Some(Split { direction, other });
-        self.active_tab = Some(tab);
-        self.focus = Focus::Editor;
-    }
-
-    /// Moves `tab` to `pane`; the pane it leaves shows another of its tabs, or the editor
-    /// goes back to one pane when it has none left.
-    fn move_tab(&mut self, tab: usize, pane: usize, previous: Option<usize>) {
-        let from = self.open_files[tab].pane;
-        if from == pane {
-            return;
-        }
-        self.open_files[tab].pane = pane;
-        let left = self.pane_tabs(from);
-        match (left.first(), &mut self.split) {
-            (Some(first), Some(split)) => {
-                split.other = previous.filter(|tab| left.contains(tab)).unwrap_or(*first);
-            }
-            _ => self.join_panes(),
-        }
-        self.active_tab = Some(tab);
-        self.focus = Focus::Editor;
-    }
-
-    fn join_panes(&mut self) {
-        self.split = None;
-        for file in &mut self.open_files {
-            file.pane = 0;
-        }
-    }
-
-    pub fn close_tab(&mut self, index: usize) {
-        if index >= self.open_files.len() {
-            return;
-        }
-        self.save_file(index);
-        self.lsp.close(&self.open_files[index].path);
-        self.fullscreen = false;
-        if self.completion.is_some() && self.active_tab == Some(index) {
-            self.completion = None;
-        }
-        let pane = self.open_files[index].pane;
-        let was_active = self.active_tab == Some(index);
-        self.open_files.remove(index);
-        let shift = |tab: usize| if tab > index { tab - 1 } else { tab };
-        // The tab that takes the place of the closed one in its pane.
-        let tabs = self.pane_tabs(pane);
-        let neighbour = tabs
-            .iter()
-            .copied()
-            .find(|tab| *tab >= index)
-            .or(tabs.last().copied());
-        if let Some(mut split) = self.split.take() {
-            // A pane without tabs closes: the other one fills the editor.
-            if tabs.is_empty() {
-                self.join_panes();
-                self.active_tab = if was_active {
-                    Some(shift(split.other))
-                } else {
-                    self.active_tab.map(shift)
-                };
-                return;
-            }
-            split.other = if split.other == index {
-                neighbour.unwrap_or(0)
-            } else {
-                shift(split.other)
-            };
-            self.split = Some(split);
-        }
-        self.active_tab = match self.active_tab {
-            _ if self.open_files.is_empty() => None,
-            Some(_) if was_active => neighbour,
-            active => active.map(shift),
-        };
-    }
-
     pub fn editor_paste(&mut self, text: &str) {
         if self.focus != Focus::Editor
             || self
                 .active_tab
                 .and_then(|index| self.open_files.get(index))
                 .is_none_or(|file| !file.is_text())
+            || self.viewing()
         {
             return;
         }
@@ -1288,17 +1177,6 @@ impl App {
 
     pub fn active_file(&self) -> Option<&OpenFile> {
         self.active_tab.and_then(|index| self.open_files.get(index))
-    }
-
-    pub fn resize_terminals(&mut self) {
-        if self.show_bottom_terminal && self.motion.bottom_terminal_stable() {
-            self.bottom_terminal
-                .resize(inner_size(self.regions.bottom_terminal));
-        }
-        if self.show_right_terminal && self.motion.right_terminal_stable() {
-            self.right_terminal
-                .resize(inner_size(self.regions.right_terminal));
-        }
     }
 }
 
@@ -1745,84 +1623,6 @@ mod tests {
         assert_eq!(clipboard_sequence("é\n"), "\x1b]52;c;w6kK\x07");
         assert_eq!(clipboard_sequence(""), "\x1b]52;c;\x07");
     }
-
-    #[test]
-    fn dragging_a_tab_to_an_edge_splits_and_closing_joins() {
-        let directory = tempfile::tempdir().unwrap();
-        for name in ["a.txt", "b.txt", "c.txt"] {
-            std::fs::write(directory.path().join(name), name).unwrap();
-        }
-        let mut app = App::new(directory.path().to_path_buf()).unwrap();
-        for name in ["a.txt", "b.txt", "c.txt"] {
-            app.open_file(directory.path().join(name)).unwrap();
-        }
-        let drag = |tab, previous| TabDrag {
-            tab,
-            previous,
-            zone: None,
-        };
-        // c.txt was on screen; a.txt goes to a pane of its own on the right.
-        app.drop_tab(drag(0, Some(2)), DropZone::Right);
-        let split = app.split.unwrap();
-        assert_eq!(split.direction, SplitDirection::Columns);
-        assert_eq!((app.active_tab, split.other), (Some(0), 2));
-        assert_eq!((app.pane_tabs(0), app.pane_tabs(1)), (vec![1, 2], vec![0]));
-
-        // Choosing the tab of the other pane focuses that pane; the panes stay where they are.
-        app.select_tab(2);
-        assert_eq!((app.active_tab, app.split.unwrap().other), (Some(2), 0));
-        assert_eq!(app.active_pane(), 0);
-        // A file opened now goes to the pane with the focus.
-        std::fs::write(directory.path().join("d.txt"), "d").unwrap();
-        app.open_file(directory.path().join("d.txt")).unwrap();
-        assert_eq!(app.pane_tabs(0), vec![1, 2, 3]);
-        app.close_tab(3);
-
-        // Closing a tab of a pane with more tabs keeps the split, with the indexes moved.
-        app.close_tab(1);
-        assert_eq!((app.active_tab, app.split.unwrap().other), (Some(1), 0));
-        // Closing the last tab of a pane joins the editor again.
-        app.close_tab(1);
-        assert_eq!((app.active_tab, app.split), (Some(0), None));
-
-        app.open_file(directory.path().join("b.txt")).unwrap();
-        app.drop_tab(drag(1, Some(0)), DropZone::Bottom);
-        assert_eq!(app.split.unwrap().direction, SplitDirection::Rows);
-        assert_eq!((app.pane_tabs(0), app.pane_tabs(1)), (vec![0], vec![1]));
-        // Moving a tab to the other pane leaves its pane empty: one editor again.
-        app.drop_tab(drag(1, Some(0)), DropZone::Pane(0));
-        assert_eq!((app.active_tab, app.split), (Some(1), None));
-        assert_eq!(app.pane_tabs(0), vec![0, 1]);
-        assert_eq!(
-            DropZone::at(ratatui::layout::Rect::new(10, 10, 100, 40), (12, 30)),
-            DropZone::Left
-        );
-    }
-
-    #[test]
-    fn a_pane_keeps_the_tabs_it_does_not_give_away() {
-        let directory = tempfile::tempdir().unwrap();
-        for name in ["a.txt", "b.txt", "c.txt"] {
-            std::fs::write(directory.path().join(name), name).unwrap();
-        }
-        let mut app = App::new(directory.path().to_path_buf()).unwrap();
-        for name in ["a.txt", "b.txt", "c.txt"] {
-            app.open_file(directory.path().join(name)).unwrap();
-        }
-        let drag = |tab, previous| TabDrag {
-            tab,
-            previous,
-            zone: None,
-        };
-        app.drop_tab(drag(2, Some(2)), DropZone::Left);
-        assert_eq!((app.pane_tabs(0), app.pane_tabs(1)), (vec![2], vec![0, 1]));
-        // b.txt joins c.txt on the left; a.txt stays alone on the right.
-        app.drop_tab(drag(1, Some(2)), DropZone::Pane(0));
-        assert_eq!((app.pane_tabs(0), app.pane_tabs(1)), (vec![1, 2], vec![0]));
-        assert_eq!((app.active_tab, app.split.unwrap().other), (Some(1), 0));
-        assert_eq!(app.shown_tab(1), Some(0));
-    }
-
     fn test_app() -> App {
         App::new(PathBuf::from(env!("CARGO_MANIFEST_DIR"))).unwrap()
     }

@@ -297,3 +297,41 @@ fn models_open_also_with_an_extension_and_a_texture_nobody_knows() {
     sozo.wait_for("Could not open");
     sozo.quit();
 }
+
+/// A right press and its release on `cell` (row, column).
+#[cfg(unix)]
+fn right_click(sozo: &Sozo, cell: (u16, u16)) {
+    sozo.send(format!("\x1b[<2;{};{}M", cell.1 + 1, cell.0 + 1));
+    sozo.send(format!("\x1b[<2;{};{}m", cell.1 + 1, cell.0 + 1));
+}
+
+/// The user's flow (TODO 3.2.1): Cut from the right-click menu, a right click on another
+/// folder, Paste — the file lands in the folder of that right click.
+#[cfg(unix)]
+#[test]
+fn cut_from_the_menu_pastes_where_the_next_right_click_is() {
+    let home = Home::new();
+    for folder in ["alpha", "beta", "gamma"] {
+        std::fs::create_dir(home.project().join(folder)).unwrap();
+    }
+    home.write("alpha/moved.txt", "MOVED_MARK\n");
+    home.write("beta/stay.txt", "");
+    home.write("gamma/stay.txt", "");
+    let sozo = home.start();
+    sozo.past_splash();
+    sozo.click(sozo.find_still("alpha"));
+    sozo.wait_for("moved.txt");
+    sozo.wait_still();
+    right_click(&sozo, sozo.find("moved.txt"));
+    sozo.wait_for("Cut");
+    sozo.click(sozo.find_still("Cut"));
+    sozo.wait_for("Paste moves it");
+    right_click(&sozo, sozo.find("gamma"));
+    sozo.wait_for("Paste");
+    sozo.click(sozo.find_still("Paste"));
+    let moved = home.project().join("gamma/moved.txt");
+    common::wait_for_file(&moved, |bytes| bytes == b"MOVED_MARK\n");
+    assert!(!home.project().join("alpha/moved.txt").exists());
+    assert!(!home.project().join("beta/moved.txt").exists());
+    sozo.quit();
+}

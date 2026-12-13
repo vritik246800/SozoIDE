@@ -315,7 +315,7 @@ fn the_same_file_in_both_panes_stays_the_same_and_two_files_compare_side_by_side
     // Alt+S: the file also in the other pane.
     press(&mut app, KeyCode::Char('s'), KeyModifiers::ALT);
     assert_eq!(app.open_files.len(), 2);
-    assert!(app.split.is_some());
+    assert!(app.grid.is_some());
     assert_ne!(app.open_files[0].pane, app.open_files[1].pane);
     // Typed in one, the other follows; only the one typed in saves.
     app.select_tab(0);

@@ -129,12 +129,20 @@ impl App {
             }
             return;
         }
+        // A diagram in the viewer takes every key (F49).
+        if self.diagram_view.is_some() && self.handle_diagram_key(key) {
+            return;
+        }
         // An open Peek or hover (F31), then the list of suggestions (F26), take their keys
         // first.
         if (self.peek.is_some() || self.hover.is_some()) && self.handle_intelligence_key(key) {
             return;
         }
         if self.completion.is_some() && self.handle_completion_key(key) {
+            return;
+        }
+        // Reading or editing (F48): `I` edits, `Esc` stops, and in `VIEW` no key changes text.
+        if self.handle_mode_key(active, key) {
             return;
         }
         // IntelliSense (F26) and debugging (F27); Shift+F5 also arrives as F17 (`Binding`).

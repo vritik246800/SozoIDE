@@ -21,7 +21,7 @@ pub use actions::{CodeAction, FileEdit, Symbol, apply_edits, incremental_change,
 use client::{Client, Pending};
 
 /// The servers SozoIDE talks to: name (the command), languages by extension and arguments.
-const SERVERS: [(&str, &[&str], &[&str]); 11] = [
+const SERVERS: [(&str, &[&str], &[&str]); 12] = [
     ("rust-analyzer", &["rs"], &[]),
     (
         "clangd",
@@ -40,6 +40,8 @@ const SERVERS: [(&str, &[&str], &[&str]); 11] = [
     ("yaml-language-server", &["yaml", "yml"], &["--stdio"]),
     ("intelephense", &["php"], &["--stdio"]),
     ("lua-language-server", &["lua"], &[]),
+    // Lean 4's server is `lake serve`, from the toolchain elan installs (F51).
+    ("lake", &["lean"], &["serve"]),
     // `vscode-langservers-extracted` brings one command per language; HTML stands for them.
     (
         "vscode-html-language-server",
@@ -80,6 +82,7 @@ pub fn server_for(path: &Path) -> Option<(&'static str, &'static [&'static str],
         "yaml" | "yml" => "yaml",
         "php" => "php",
         "lua" => "lua",
+        "lean" => "lean4",
         "html" | "htm" => "html",
         "css" => "css",
         "scss" => "scss",
@@ -646,11 +649,10 @@ fn handle(
                 result: workspace_edit(&params["edit"], root),
             });
         }
-        // A request of the server: configuration gets one empty answer per item asked for.
+        // A request of the server: configuration gets one answer per item asked for.
         (Some(id), Some(method)) => {
             let result = if method == "workspace/configuration" {
-                let count = message["params"]["items"].as_array().map_or(0, Vec::len);
-                Value::Array(vec![Value::Null; count])
+                configuration(name, &message["params"]["items"])
             } else {
                 Value::Null
             };
@@ -855,6 +857,28 @@ fn completion_items(result: &Value) -> Vec<Item> {
 }
 
 /// How the server wants the changes of a document: 1 whole, 2 only what changed.
+/// The answer to `workspace/configuration`: the settings of a section SozoIDE gives, `null`
+/// for the rest. The YAML server formats (`Shift+Alt+F`) and, for privacy, never fetches
+/// schemas from schemastore.org (Q106): it reaches no network unless the user says so.
+fn configuration(server: &str, items: &Value) -> Value {
+    let items = items.as_array().map(Vec::as_slice).unwrap_or_default();
+    Value::Array(
+        items
+            .iter()
+            .take(64)
+            .map(|item| match (server, item["section"].as_str()) {
+                ("yaml-language-server", Some("yaml")) => json!({
+                    "format": {"enable": true},
+                    "validate": true,
+                    "schemaStore": {"enable": false},
+                    "schemaDownload": {"enable": false},
+                }),
+                _ => Value::Null,
+            })
+            .collect(),
+    )
+}
+
 fn sync_kind(capabilities: &Value) -> u64 {
     let sync = &capabilities["textDocumentSync"];
     sync.as_u64()
@@ -1310,6 +1334,75 @@ mod tests {
             assert_eq!(client.loading(), loading);
         }
         assert!(events.is_empty());
+    }
+
+    #[test]
+    fn the_yaml_server_formats_without_reaching_the_schema_store() {
+        let asked = json!([{"section": "yaml"}, {"section": "http"}, {"section": "[yaml]"}]);
+        let answer = configuration("yaml-language-server", &asked);
+        assert_eq!(answer[0]["format"]["enable"], true);
+        assert_eq!(answer[0]["schemaStore"]["enable"], false);
+        assert_eq!(answer[0]["schemaDownload"]["enable"], false);
+        assert_eq!(answer[1], Value::Null);
+        assert_eq!(answer[2], Value::Null);
+        // Other servers, and hostile requests, get nothing of it: one `null` per item, at most
+        // 64, and an empty list for anything that is not one.
+        assert_eq!(
+            configuration("rust-analyzer", &asked),
+            json!([null, null, null])
+        );
+        for hostile in [
+            json!(null),
+            json!("yaml"),
+            json!({"section": "yaml"}),
+            json!([]),
+        ] {
+            assert_eq!(configuration("yaml-language-server", &hostile), json!([]));
+        }
+        let many = Value::Array(vec![json!({"section": "yaml"}); 10_000]);
+        assert_eq!(
+            configuration("yaml-language-server", &many)
+                .as_array()
+                .unwrap()
+                .len(),
+            64
+        );
+        assert_eq!(
+            configuration("yaml-language-server", &json!([{"section": 7}])),
+            json!([null])
+        );
+        // The answer is what a server reads: a fake one that echoes what it gets back.
+        #[cfg(unix)]
+        {
+            let folder = tempfile::tempdir().unwrap();
+            let mut client = Client::start(&["cat".to_owned()], folder.path()).unwrap();
+            client.initialized();
+            let request =
+                json!({"id": 7, "method": "workspace/configuration", "params": {"items": asked}});
+            let mut events = Vec::new();
+            handle(
+                "yaml-language-server",
+                folder.path(),
+                &mut client,
+                request,
+                &mut HashMap::new(),
+                &mut events,
+            );
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let sent = loop {
+                if let Some(sent) = client.received().into_iter().find(|m| m["id"] == 7) {
+                    break sent;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the answer was not sent"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+            assert_eq!(sent["result"][0]["schemaStore"]["enable"], false);
+            assert_eq!(sent["result"][0]["format"]["enable"], true);
+            client.kill();
+        }
     }
 
     #[test]

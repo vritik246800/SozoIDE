@@ -37,6 +37,7 @@ pub(in crate::ui) fn render_about(frame: &mut Frame, app: &mut App, area: Rect) 
     let button = " Contribute on GitHub [G] ";
     let update = " Check for updates [U] ";
     let notes = " Release notes [N] ";
+    let report = " Report issue [R] ";
     let tagline = "A terminal-native integrated development environment";
     let button_style = Style::default()
         .fg(ACTIVE)
@@ -69,7 +70,11 @@ pub(in crate::ui) fn render_about(frame: &mut Frame, app: &mut App, area: Rect) 
             Style::default().fg(MUTED),
         )),
         Line::from(""),
-        Line::from(Span::styled(button, button_style)),
+        Line::from(vec![
+            Span::styled(button, button_style),
+            Span::raw("  "),
+            Span::styled(report, button_style),
+        ]),
         // Two buttons on one row: About keeps its height, and the large flower its room.
         Line::from(vec![
             Span::styled(update, button_style),
@@ -115,7 +120,18 @@ pub(in crate::ui) fn render_about(frame: &mut Frame, app: &mut App, area: Rect) 
                     Rect::default()
                 }
             };
-            app.regions.about_repository = centred(button, button_row);
+            let first = centred(&format!("{button}  {report}"), button_row);
+            app.regions.about_repository = Rect {
+                width: (button.len() as u16).min(first.width),
+                ..first
+            };
+            app.regions.about_report = Rect::new(
+                first.x + button.len() as u16 + 2,
+                first.y,
+                report.len() as u16,
+                1,
+            )
+            .intersection(first);
             let pair = centred(&format!("{update}  {notes}"), button_row + 1);
             app.regions.about_update = Rect {
                 width: (update.len() as u16).min(pair.width),
@@ -184,15 +200,12 @@ fn tutorial_steps(os: &str, keys: &Keymap) -> [(&'static str, String); TUTORIAL_
             ),
         ),
         (
-            "New in this version",
+            "Read, then edit",
             format!(
-                "{} finds in a terminal's history, {} shows who changed each line, {} keeps \
-                 layouts with a name and {} runs the test under the cursor. Help ({}) lists \
+                "Files open to read: the title says VIEW, and typing changes nothing. Press {} \
+                 to edit (the title says EDIT) and Esc to go back to reading. Help ({}) lists \
                  everything, and T there brings this tour back.",
-                key(Action::FindInTerminal),
-                key(Action::Blame),
-                key(Action::Layouts),
-                key(Action::TestAtCursor),
+                key(Action::EditMode),
                 key(Action::Help)
             ),
         ),

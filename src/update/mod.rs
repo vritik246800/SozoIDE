@@ -22,8 +22,12 @@ use sha2::{Digest, Sha256};
 
 pub mod deps;
 mod install;
+pub mod installed;
 mod notes;
+pub mod report;
 mod staging;
+pub mod tools;
+pub mod uninstall;
 
 use install::Package;
 pub use install::{confirm_started, install_and_restart};
@@ -711,6 +715,7 @@ mod tests {
     fn old_release_notes_are_never_removed() {
         // Each release adds its row at the top; no row or count ever goes down.
         let released = [
+            ("0.9.4", 26, 4),
             ("0.9.0", 43, 13),
             ("0.8.3", 2, 2),
             ("0.8.2", 6, 4),
@@ -760,8 +765,8 @@ mod tests {
         assert_eq!(
             versions("0.3.1"),
             [
-                CURRENT, "0.8.3", "0.8.2", "0.8.1", "0.8.0", "0.7.9", "0.7.3", "0.7.2", "0.7.1",
-                "0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.3", "0.3.2"
+                CURRENT, "0.9.0", "0.8.3", "0.8.2", "0.8.1", "0.8.0", "0.7.9", "0.7.3", "0.7.2",
+                "0.7.1", "0.7.0", "0.6.0", "0.5.0", "0.4.0", "0.3.3", "0.3.2"
             ]
         );
         assert_eq!(versions("0.1.4").len(), NOTES.len());

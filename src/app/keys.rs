@@ -79,12 +79,14 @@ pub enum Action {
     MovePanelRight,
     MovePanelUp,
     MovePanelDown,
+    EditMode,
+    Agents,
     Help,
     About,
     Quit,
 }
 
-pub const ACTIONS: [Action; 68] = [
+pub const ACTIONS: [Action; 70] = [
     Action::Explorer,
     Action::BottomTerminal,
     Action::RightTerminal,
@@ -150,6 +152,8 @@ pub const ACTIONS: [Action; 68] = [
     Action::MovePanelRight,
     Action::MovePanelUp,
     Action::MovePanelDown,
+    Action::EditMode,
+    Action::Agents,
     Action::Help,
     Action::About,
     Action::Quit,
@@ -224,6 +228,8 @@ impl Action {
             Self::MovePanelRight => "move_panel_right",
             Self::MovePanelUp => "move_panel_up",
             Self::MovePanelDown => "move_panel_down",
+            Self::EditMode => "edit_mode",
+            Self::Agents => "agents",
             Self::Help => "help",
             Self::About => "about",
             Self::Quit => "quit",
@@ -284,20 +290,22 @@ impl Action {
             Self::Maximize => "The panel with the focus over the whole window",
             Self::ResetLayout => "The layout SozoIDE came with",
             Self::Layouts => "Layouts kept with a name",
-            Self::FocusLeft => "Focus the panel on the left",
-            Self::FocusRight => "Focus the panel on the right",
-            Self::FocusUp => "Focus the panel above",
-            Self::FocusDown => "Focus the panel below",
+            Self::FocusLeft => "Focus the pane or panel on the left",
+            Self::FocusRight => "Focus the pane or panel on the right",
+            Self::FocusUp => "Focus the pane or panel above",
+            Self::FocusDown => "Focus the pane or panel below",
             Self::Tasks => "Run a named task of .sozo.toml",
             Self::LastTask => "Run the last task again",
             Self::TestAtCursor => "Run the test under the cursor",
-            Self::OpenToSide => "The file also in the other pane",
+            Self::OpenToSide => "The file also in the next pane",
             Self::CompareFiles => "Compare the file with another, side by side",
             Self::ContextMenu => "The menu of a right click, from the keyboard",
             Self::MovePanelLeft => "Move the panel to the left edge",
             Self::MovePanelRight => "Move the panel to the right edge",
             Self::MovePanelUp => "Move the panel to the top edge",
             Self::MovePanelDown => "Move the panel to the bottom edge",
+            Self::EditMode => "Edit the file (Esc goes back to reading)",
+            Self::Agents => "MCP servers and AI agents",
             Self::Help => "Help",
             Self::About => "About",
             Self::Quit => "Quit",
@@ -416,6 +424,9 @@ impl Action {
                 KeyCode::Down,
                 KeyModifiers::ALT | KeyModifiers::CONTROL | KeyModifiers::SHIFT,
             ),
+            // A letter alone, as in every modal editor (F48): a changed key needs a modifier.
+            Self::EditMode => Binding::new(KeyCode::Char('i'), KeyModifiers::NONE),
+            Self::Agents => Binding::new(KeyCode::Char('a'), KeyModifiers::ALT),
             Self::Help => Binding::new(KeyCode::F(1), KeyModifiers::NONE),
             Self::About => Binding::new(KeyCode::F(2), KeyModifiers::NONE),
             Self::Quit => ctrl('q'),
@@ -578,6 +589,16 @@ impl Binding {
             other => format!("{other:?}"),
         });
         parts.join("+")
+    }
+
+    /// A letter with no modifier: the key of `Action::EditMode` by default.
+    pub fn letter_alone(self) -> bool {
+        self.modifiers.is_empty() && matches!(self.code, KeyCode::Char(c) if c.is_alphabetic())
+    }
+
+    pub fn without_shift(mut self) -> Self {
+        self.modifiers.remove(KeyModifiers::SHIFT);
+        self
     }
 
     /// Why this key cannot be a shortcut on `os`: keys that type, or that edit text, stay

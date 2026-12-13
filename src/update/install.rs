@@ -147,7 +147,7 @@ fn install_dmg(file: &Path, exe: &Path) -> Result<()> {
     result
 }
 
-fn app_bundle(exe: &Path) -> Option<&Path> {
+pub(super) fn app_bundle(exe: &Path) -> Option<&Path> {
     let app = exe.parent()?.parent()?.parent()?;
     (app.extension()? == "app").then_some(app)
 }

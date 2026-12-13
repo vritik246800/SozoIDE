@@ -84,6 +84,14 @@ pub fn detect(root: &Path, os: &str) -> Vec<Project> {
         .collect()
 }
 
+/// The executable of a Lake package: named after its folder, as `lake new` makes it.
+fn name_of(folder: &Path) -> &str {
+    folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("main")
+}
+
 /// The project of `folder`, by the first manifest found, `.sozo.toml` first.
 fn project_in(folder: &Path, os: &str) -> Option<Project> {
     let has = |name: &str| folder.join(name).is_file();
@@ -144,6 +152,19 @@ fn project_in(folder: &Path, os: &str) -> Option<Project> {
             step(&[&["cargo", "build"]]),
             step(&[&["cargo", "clean"]]),
             step(&[&["cargo", "run"]]),
+        );
+    }
+    // Lean 4 (F51): a Lake package builds and runs its executable.
+    if let Some(manifest) = ["lakefile.lean", "lakefile.toml"]
+        .into_iter()
+        .find(|name| has(name))
+    {
+        return project(
+            "Lake",
+            manifest,
+            step(&[&["lake", "build"]]),
+            step(&[&["lake", "clean"]]),
+            step(&[&["lake", "exe", name_of(folder)]]),
         );
     }
     if has("go.mod") {
@@ -412,12 +433,24 @@ pub fn task_line(
 /// editor of the shell, where a control character in a file or folder name is a key (Ctrl+U
 /// would erase what came before it, a line break would run the rest), and `cmd.exe` expands
 /// `%NAME%` even inside quotes.
-pub fn typed(line: &str, os: &str) -> Result<String, String> {
+///
+/// The lines are `cmd.exe`'s on Windows (`&&`, `if not exist`, a quoted program). When the
+/// terminals run PowerShell (F04, Q110), the line goes to `cmd` after `--%`, which stops
+/// PowerShell's own parsing: a quoted program runs instead of being printed, and a `$(…)` or a
+/// backtick in a file name is never PowerShell's to expand (R54). A `|` would end the `--%` and
+/// hand the rest to PowerShell: such a line is not typed there.
+pub fn typed(line: &str, os: &str, powershell: bool) -> Result<String, String> {
     if line.chars().any(char::is_control) {
         return Err("Not run: a file or folder name has a control character".into());
     }
     if os == "windows" && line.contains('%') {
         return Err("Not run: cmd.exe would expand the % in a file or folder name".into());
+    }
+    if powershell {
+        if line.contains('|') {
+            return Err("Not run: PowerShell would take the | of this command for its own".into());
+        }
+        return Ok(format!("cmd /d /s /c --% \"{line}\"\r"));
     }
     Ok(format!("{line}\r"))
 }
@@ -538,6 +571,16 @@ pub fn command(
         "rb" => format!("{} {}", need(&["ruby"])?, quote(file)),
         "php" => format!("{} {}", need(&["php"])?, quote(file)),
         "lua" => format!("{} {}", need(&["lua"])?, quote(file)),
+        // A file of a Lake package runs the package; a file alone, by `lean --run`.
+        "lean" => match project("lakefile.lean").or_else(|| project("lakefile.toml")) {
+            Some(folder) => format!(
+                "cd {}{and}{} exe {}",
+                quote(folder),
+                need(&["lake"])?,
+                quote(Path::new(name_of(folder)))
+            ),
+            None => format!("{} --run {}", need(&["lean"])?, quote(file)),
+        },
         "pl" => format!("{} {}", need(&["perl"])?, quote(file)),
         "r" => format!("{} {}", need(&["Rscript"])?, quote(file)),
         "swift" => format!("{} {}", need(&["swift"])?, quote(file)),
@@ -563,7 +606,9 @@ pub fn command(
     // Compiled programs need their folder; `cmd.exe` and the POSIX shells both create it.
     if line.contains(&scratch.display().to_string()) {
         let make = if windows {
-            format!("if not exist {0} mkdir {0}", quote(scratch))
+            // In parentheses: without them `cmd.exe` takes the whole rest of the line, `&&`
+            // and all, as the body of the `if`, and runs nothing once the folder exists (E104).
+            format!("(if not exist {0} mkdir {0})", quote(scratch))
         } else {
             format!("mkdir -p {}", quote(scratch))
         };
@@ -587,6 +632,54 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn lean_files_get_lake_serve_and_run_with_lake() {
+        assert_eq!(
+            crate::lsp::server_for(Path::new("Main.LEAN")),
+            Some(("lake", &["serve"][..], "lean4"))
+        );
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let scratch = root.join("scratch");
+        let all = |_: &str| true;
+        // A file alone: `lean --run`; inside a Lake package: the package's executable.
+        let alone = root.join("Hello.lean");
+        assert_eq!(
+            command(&alone, root, "linux", all, &scratch).unwrap(),
+            format!("lean --run '{}'", alone.display())
+        );
+        let package = root.join("my pkg");
+        std::fs::create_dir_all(package.join("Src")).unwrap();
+        std::fs::write(package.join("lakefile.toml"), "name = \"my pkg\"\n").unwrap();
+        let line = command(&package.join("Src/Main.lean"), root, "linux", all, &scratch).unwrap();
+        assert_eq!(
+            line,
+            format!("cd '{}' && lake exe 'my pkg'", package.display())
+        );
+        assert_eq!(
+            command(&alone, root, "linux", |_| false, &scratch).unwrap_err(),
+            "Install lean to run .lean files"
+        );
+        // The package as a project: build, clean and run by Lake.
+        let project = project_in(&package, "linux").unwrap();
+        assert_eq!(
+            (project.kind, project.source.as_str()),
+            ("Lake", "lakefile.toml")
+        );
+        let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        let steps = |step: &Option<Step>| step.as_ref().map(|step| step.commands.clone());
+        assert_eq!(steps(&project.build), Some(vec![words(&["lake", "build"])]));
+        assert_eq!(steps(&project.clean), Some(vec![words(&["lake", "clean"])]));
+        assert_eq!(
+            steps(&project.run),
+            Some(vec![words(&["lake", "exe", "my pkg"])])
+        );
+        assert_eq!(
+            task_line(&project, Task::Run, "linux", all).unwrap(),
+            format!("cd '{}' && lake exe 'my pkg'", package.display())
+        );
+    }
 
     /// What `sh` makes of `line`: one word per line of the output.
     #[cfg(unix)]
@@ -648,13 +741,78 @@ mod tests {
             "a\0b",
         ] {
             let line = shell_line(&["echo".into(), name.to_string()], "linux");
-            assert!(typed(&line, "linux").is_err(), "{name:?}");
-            assert!(typed(&line, "windows").is_err(), "{name:?}");
+            assert!(typed(&line, "linux", false).is_err(), "{name:?}");
+            assert!(typed(&line, "windows", false).is_err(), "{name:?}");
+            assert!(typed(&line, "windows", true).is_err(), "{name:?}");
         }
         let line = shell_line(&["echo".into(), "%USERPROFILE%".into()], "windows");
-        assert!(typed(&line, "windows").is_err());
-        assert_eq!(typed("echo '100%'", "linux").unwrap(), "echo '100%'\r");
-        assert_eq!(typed("cargo build", "windows").unwrap(), "cargo build\r");
+        assert!(typed(&line, "windows", false).is_err());
+        assert!(typed(&line, "windows", true).is_err());
+        assert_eq!(
+            typed("echo '100%'", "linux", false).unwrap(),
+            "echo '100%'\r"
+        );
+        assert_eq!(
+            typed("cargo build", "windows", false).unwrap(),
+            "cargo build\r"
+        );
+    }
+
+    /// In a PowerShell terminal (Windows, R54) the line is cmd's, after `--%`: the quoted program
+    /// runs instead of being printed, and a `$(…)` in a file name is never PowerShell's to run.
+    #[test]
+    fn a_line_typed_into_powershell_runs_in_cmd_and_expands_nothing() {
+        let line = "\"C:\\a b\\x$(calc).bat\" && echo `done";
+        assert_eq!(
+            typed(line, "windows", true).unwrap(),
+            "cmd /d /s /c --% \"\"C:\\a b\\x$(calc).bat\" && echo `done\"\r"
+        );
+        assert_eq!(typed(line, "windows", false).unwrap(), format!("{line}\r"));
+        assert!(typed("cargo test | more", "windows", true).is_err());
+        assert!(typed("echo %PATH%", "windows", true).is_err());
+        // The folder made in parentheses: `cmd` would take the rest of the line as the body of
+        // the `if` and run nothing once the folder exists (E104).
+        let scratch = Path::new("C:\\cache");
+        let made = command(
+            &scratch.join("a.bat"),
+            scratch,
+            "windows",
+            |_| true,
+            scratch,
+        )
+        .unwrap();
+        assert!(made.starts_with("(if not exist "), "{made}");
+        assert!(made.contains(") && "), "{made}");
+        #[cfg(windows)]
+        {
+            // The line Windows PowerShell gets when it is typed (the stricter of the two
+            // PowerShells: no `&&` of its own), run by it as a command.
+            let folder = tempfile::tempdir().unwrap();
+            let place = folder.path().join("a b");
+            std::fs::create_dir(&place).unwrap();
+            let hello = place.join("hello.bat");
+            std::fs::write(&hello, "@echo SOZO_BAT_RAN\r\n").unwrap();
+            let named = place.join("x$(Write-Output SOZO_INJECTED).bat");
+            std::fs::write(&named, "@echo SOZO_NAME_SAFE\r\n").unwrap();
+            for (file, mark) in [(&hello, "SOZO_BAT_RAN"), (&named, "SOZO_NAME_SAFE")] {
+                let line = command(file, folder.path(), "windows", |_| true, folder.path());
+                let line = typed(&line.unwrap(), "windows", true).unwrap();
+                let line = line.trim_end_matches('\r');
+                let output = std::process::Command::new("powershell.exe")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", line])
+                    .stdin(std::process::Stdio::null())
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&output.stdout);
+                let all = format!(
+                    "{line}\nstdout: {said}\nstderr: {}\n{:?}",
+                    String::from_utf8_lossy(&output.stderr),
+                    output.status
+                );
+                assert!(said.contains(mark), "{all}");
+                assert!(!said.contains("SOZO_INJECTED"), "{all}");
+            }
+        }
     }
 
     #[test]

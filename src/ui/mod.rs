@@ -1,5 +1,6 @@
 mod components;
 mod debug;
+mod diagram;
 mod editor;
 mod explorer;
 mod guides;
@@ -68,6 +69,8 @@ pub fn without_colour(buffer: &mut ratatui::buffer::Buffer) {
 pub const SMALLEST: (u16, u16) = (40, 10);
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
+    // Where each terminal sits says how its split shares the panel (F04), before it is drawn.
+    app.orient_terminals();
     let area = frame.area();
     if area.width < SMALLEST.0 || area.height < SMALLEST.1 {
         let text = format!(
@@ -243,6 +246,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     render_entry_menu(frame, app, area);
     render_name_prompt(frame, app, area);
     render_properties(frame, app, area);
+    overlays::render_archive(frame, app, area);
     match app.overlay {
         Overlay::Setup => overlays::render_setup(frame, app, area),
         Overlay::Help => render_help(frame, app, area),
@@ -255,6 +259,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         }
         Overlay::None => {}
     }
+    overlays::render_report(frame, app.report.as_ref(), area);
     // Code Intelligence boxes (TODO 3.3.1).
     overlays::render_signature(frame, app, content_area);
     overlays::render_rename(frame, app, area);
@@ -271,7 +276,10 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     overlays::render_disk_prompt(frame, app, area);
     // A command waiting for Enter and the project choice go over Help too (F32, F33).
     overlays::render_choice(frame, app, area);
+    // The Agents panel under the command dialog it opens; an AI CLI's request over all (F56).
+    overlays::render_agents(frame, app, area);
     overlays::render_confirm(frame, app, area);
+    overlays::render_consent(frame, app, area);
     if app.splash_visible {
         render_splash(frame, area, &app.motion);
     }
@@ -441,6 +449,9 @@ fn render_footer(frame: &mut Frame, app: &App, regions: &mut Regions, area: Rect
         if let Some(blame) = app.blame_of_cursor() {
             segments.insert(0, (Segment::Blame, blame));
         }
+        if app.modal.enabled && file.is_text() && !file.read_only {
+            segments.insert(0, (Segment::Mode, format!(" {} ", app.modal.mode.label())));
+        }
         // `…` while the colours of a long file are on their way (TODO 2.1.10).
         let colouring = if file.colouring() { "…" } else { "" };
         segments.push((Segment::Language, format!(" {}{colouring} ", file.language)));
@@ -482,6 +493,8 @@ fn render_footer(frame: &mut Frame, app: &App, regions: &mut Regions, area: Rect
         let cell = Rect::new(x, end.y, width, 1).intersection(end);
         let style = if segment == Segment::Branch {
             Style::default().fg(ACTIVE)
+        } else if segment == Segment::Mode {
+            components::mode_span(app.modal.mode).style
         } else {
             Style::default().fg(MUTED)
         };
@@ -508,6 +521,7 @@ enum Segment {
     Encoding,
     Language,
     Blame,
+    Mode,
 }
 
 /// The status message as it comes in from the left and fades after a while (`NOTICE`).

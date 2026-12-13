@@ -14,7 +14,7 @@ use ratatui_image::{Resize, StatefulImage, protocol::StatefulProtocol};
 use crate::{
     app::{
         Action, App, DropZone, EntryAction, Focus, FolderCount, Keymap, Kind, PreviewRow, Regions,
-        SHOWN_ITEMS, SplitDirection, goal_names, grouped, human_size, video_areas,
+        SHOWN_ITEMS, goal_names, grouped, human_size, video_areas,
     },
     branding::ASCII_LOGO,
     editor::{MarkdownDocument, OpenFile, Row as MarkdownRow, file_icon, highlight_lines},
@@ -731,26 +731,15 @@ pub(super) fn render_tabs(
     regions.tab_bars[pane] = area;
 }
 
-/// The editor: one pane, or two when split (F19), each with its tabs above its file. With no
-/// file, the logo and the first keys sit in the middle of whatever space the panels leave.
+/// The editor: one pane, or a grid of them when split (F19), each with its tabs above its
+/// file. With no file, the logo and the first keys sit in the middle of whatever space the
+/// panels leave.
 pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regions, area: Rect) {
     let focused = app.focus == Focus::Editor;
-    let split = app
-        .split
-        .filter(|split| split.other < app.open_files.len() && app.active_tab.is_some());
-    let panes = match split {
-        Some(split) => {
-            let halves = [Constraint::Percentage(50), Constraint::Percentage(50)];
-            let [first, second] = match split.direction {
-                SplitDirection::Columns => Layout::horizontal(halves).areas(area),
-                SplitDirection::Rows => Layout::vertical(halves).areas(area),
-            };
-            vec![first, second]
-        }
-        None => vec![area],
-    };
+    let panes = app.pane_places(area);
+    let split = panes.len() > 1;
     let active_pane = app.active_pane();
-    for (pane, pane_area) in panes.into_iter().enumerate() {
+    for (pane, pane_area) in panes {
         let [tabs, body] =
             Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(pane_area);
         render_tabs(frame, app, regions, tabs, pane);
@@ -777,6 +766,7 @@ pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regi
                         .as_ref()
                         .filter(|(blamed, _)| blamed == path)
                         .map(|(_, lines)| lines.as_slice()),
+                    mode: app.modal.enabled.then_some(app.modal.mode),
                 };
                 render_file(
                     frame,
@@ -787,6 +777,13 @@ pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regi
                     problems,
                     &margin,
                 );
+                if app
+                    .diagram_view
+                    .as_ref()
+                    .is_some_and(|focus| focus.tab == index)
+                {
+                    super::diagram::render_viewer(frame, app, body);
+                }
                 if pane == active_pane {
                     render_completion(frame, app, index, body);
                     render_peek(frame, app, regions, index, body);
@@ -812,15 +809,11 @@ pub(super) fn render_editor(frame: &mut Frame, app: &mut App, regions: &mut Regi
             None => render_empty(frame, &app.keys, focused, body),
         }
     }
-    regions.editor_body = if split.is_some() {
-        area
-    } else {
-        regions.pane_bodies[0]
-    };
+    regions.editor_body = if split { area } else { regions.pane_bodies[0] };
     let body = regions.editor_body;
     super::debug::render_debug(frame, app, regions, body);
     if let Some(zone) = app.tab_drop_zone() {
-        render_drop_preview(frame, regions, zone);
+        render_drop_preview(frame, regions, zone, split);
     }
 }
 
@@ -863,8 +856,6 @@ fn render_empty(frame: &mut Frame, keys: &Keymap, focused: bool, area: Rect) {
     );
 }
 
-/// The half of the editor a dragged tab would take, all of it for the centre, or the pane
-/// that would take it.
 /// Where a panel held by its title would land (F39).
 pub(super) fn render_panel_drop(frame: &mut Frame, app: &App) {
     let Some((panel, target, zone)) = app
@@ -899,8 +890,15 @@ fn render_drop_box(frame: &mut Frame, area: Rect, title: &str) {
     );
 }
 
-fn render_drop_preview(frame: &mut Frame, regions: &Regions, zone: DropZone) {
-    let area = regions.editor_body;
+/// The half of the pane a dragged tab would take, the pane that would take it, or the whole
+/// editor for the centre of one that is not split (F19).
+fn render_drop_preview(
+    frame: &mut Frame,
+    regions: &Regions,
+    (pane, zone): (usize, DropZone),
+    split: bool,
+) {
+    let area = regions.pane_bodies[pane];
     let halves = [Constraint::Percentage(50), Constraint::Percentage(50)];
     let [left, right] = Layout::horizontal(halves).areas(area);
     let [top, bottom] = Layout::vertical(halves).areas(area);
@@ -909,8 +907,8 @@ fn render_drop_preview(frame: &mut Frame, regions: &Regions, zone: DropZone) {
         DropZone::Right => (right, " Split right "),
         DropZone::Top => (top, " Split up "),
         DropZone::Bottom => (bottom, " Split down "),
+        DropZone::Center if split => (regions.pane_areas[pane], " Move here "),
         DropZone::Center => (area, " Single editor "),
-        DropZone::Pane(pane) => (regions.pane_areas[pane], " Move here "),
     };
     render_drop_box(frame, target, title);
 }
@@ -950,6 +948,8 @@ struct Margin<'a> {
     git: Option<&'a std::collections::HashMap<usize, LineMark>>,
     /// Who changed each line, when asked (`Alt+G`, TODO 4.1.6).
     blame: Option<&'a [crate::git::Blame]>,
+    /// `VIEW` or `EDIT` in the title, with `modal_editing` on (F48).
+    mode: Option<crate::editor::Mode>,
 }
 
 /// Who changed each line, dimmed at the right of the text where the line leaves room.
@@ -1438,6 +1438,11 @@ fn render_file(
     // A page of text of a PDF says which page it is, like a page drawn as a picture.
     if let Some((page, pages)) = file.page() {
         block = block.title_top(Line::from(format!(" Page {}/{pages} ", page + 1)).right_aligned());
+    } else if file.diagram_broken() {
+        let hint = " Not drawn: this diagram type or its text is not one SozoIDE draws ";
+        block = block.title_top(Line::from(hint).right_aligned());
+    } else if let Some(mode) = margin.mode.filter(|_| !file.read_only) {
+        block = block.title_top(Line::from(super::components::mode_span(mode)).right_aligned());
     }
     frame.render_widget(Paragraph::new(lines).block(block), area);
     let text = Rect::new(
@@ -1459,6 +1464,21 @@ fn render_file(
             1,
         );
         render_sideways_bar(frame, track, file.max_width, scroll_x, focused);
+    }
+    // The rows' bar on the right border (TODO 5.2.3), as the columns' one at the bottom.
+    if file.display_rows() > height && area.height > 2 {
+        let track = Rect::new(area.right() - 1, area.y + 1, 1, height as u16);
+        let mut state = ScrollbarState::new(file.display_rows() + 1 - height)
+            .position(scroll)
+            .viewport_content_length(height);
+        let bar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+            .begin_symbol(None)
+            .end_symbol(None)
+            .track_symbol(Some("│"))
+            .thumb_symbol("┃")
+            .track_style(Style::default().fg(if focused { ACTIVE } else { BORDER }))
+            .thumb_style(Style::default().fg(if focused { ACTIVE } else { MUTED }));
+        frame.render_stateful_widget(bar, track, &mut state);
     }
     if focused {
         let (cursor_row, cursor_column) = file.cursor_place();

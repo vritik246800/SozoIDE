@@ -11,6 +11,43 @@ pub struct Notes {
 
 pub const NOTES: &[Notes] = &[
     Notes {
+        version: "0.9.4",
+        new: &[
+            "Files open to read: the title says VIEW and typing changes nothing; press I to edit and Esc to go back (modal_editing = false in settings.toml edits at once)",
+            "Colours for PowerShell (.ps1, .psm1, .psd1) and Inno Setup (.iss); Lean 4 files are coloured too",
+            "YAML: keys, values, anchors, tags and block scalars each have a colour; Shift+Alt+F formats YAML through yaml-language-server, which never fetches schemas from the network",
+            "Markdown: - [/] is a task half done, marked and not struck through",
+            "Mermaid diagrams stay drawn under the mouse; a double click shows their code. Click one to look at it closely: the wheel or +/- zoom (below real size it becomes its shape in Braille), drag to move, F shows it all, Esc goes back",
+            ".mmd and .mermaid files open drawn whole",
+            "Opening a SQLite file (.db, .sqlite, .sqlite3, .db3) shows its tables in the Database panel, as a connection that is not saved until you save it",
+            "Right-click an archive (.zip, .tar, .tar.gz) to extract it here or into a folder of its own; nothing is written over your files and nothing leaves that folder",
+            "Compress… in the Explorer menu: choose files or the whole project and save a .zip in any folder from your home folder; ignored files stay out unless you ask",
+            "On Windows, the terminals run the shell you opened sozo from: CMD, PowerShell 7 or Windows PowerShell",
+            "A split terminal stacks its two shells when the panel is on a side and puts them side by side under the editor, and turns by itself when you move the panel",
+            "The editor splits into a grid of up to 8 panes: drop a tab on the edge of any pane to split that pane, or in the middle of another pane to move it there; Ctrl+Alt and the arrows go from pane to pane",
+            "Each folder reopens with its panes and the tabs of each one; a session with the editor split opens in two panes",
+            "Help has four tabs: Shortcuts, Settings, Dependencies and Tools",
+            "Settings: every setting of settings.toml, changed at once (line wrap too) and saved",
+            "Tools: languages with their runtime, server and debugger, MySQL, PostgreSQL and more — filter, mark several, then install, update or uninstall them in one command per package manager, after Enter. Only what SozoIDE installed can be uninstalled",
+            "Lean: lake serve in the editor, lake build and lake exe for a Lake package, lean --run for a file",
+            "sozo -U uninstalls SozoIDE the way it was installed, with its folders and the tools it installed: it shows everything first and asks twice",
+            "Report an issue from About (R): you see exactly what goes to GitHub, by gh or your browser, before Enter",
+            "sozo --help explains every option with an example, and man sozo has tables of keys, files and variables",
+            "AI agents: open Claude Code or any AI CLI with MCP in a SozoIDE terminal and add sozo --mcp; it reads the project (files without secrets, manifests, docs, Git history) and its writes, builds, tests and runs wait for Enter in SozoIDE",
+            "MCP panel (Alt+A): turn agents on per folder, stop them, start the MCP servers of mcp.toml and offer their tools to your AI CLI",
+            "Five agent roles (Architect, Backend, Frontend, Testing, Reviewer) as MCP prompts and as sozo --mcp --role servers with their own permissions",
+            "Claude Code users get the roles as subagents in .claude/agents, written only after Enter and never over yours",
+            "Knowledge: notes from earlier tasks in .sozo/knowledge, kept after Enter and forgotten from the panel",
+            "Every agent request is in a local audit log; secrets never leave in an answer; nothing listens on the network",
+        ],
+        fixed: &[
+            "Icons whose directory gives another size than their picture, and .cur cursors, open as pictures",
+            "Cut and Copy in the Explorer take every marked entry, and Paste puts them all where you right-clicked",
+            "Reopening a folder with the same file open twice no longer moves the cursor of another tab",
+            "On Windows, Ctrl+R builds and runs a C, C++ or other compiled file every time, not only the first",
+        ],
+    },
+    Notes {
         version: "0.9.0",
         new: &[
             "Trust the folder: language servers, debugging and the commands of a project run only after you say yes, once for each folder; the editor, Git and search work without it",

@@ -1008,7 +1008,7 @@ impl App {
             self.lsp_event(event);
         }
         // What the servers take, while Help shows the Dependencies (TODO 3.2.3).
-        if self.overlay == super::Overlay::Help && self.help_tab == super::HelpTab::Dependencies {
+        if self.overlay == super::Overlay::Help && self.help_tab == super::HelpTab::Tools {
             self.lsp.measure(now);
         }
         self.tick_failures();

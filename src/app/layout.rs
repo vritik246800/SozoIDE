@@ -305,6 +305,26 @@ impl Tile {
         go(second, true, two, tiling);
     }
 
+    /// How the split right above `panel` shares its room: `Columns` when it sits on the left
+    /// or the right of something, `Rows` above or below; none when it is alone.
+    pub fn around(&self, panel: Panel) -> Option<SplitDirection> {
+        let Self::Split {
+            direction,
+            first,
+            second,
+        } = self
+        else {
+            return None;
+        };
+        if [first, second]
+            .iter()
+            .any(|side| ***side == Self::Panel(panel))
+        {
+            return Some(*direction);
+        }
+        first.around(panel).or_else(|| second.around(panel))
+    }
+
     fn at(&self, path: &[bool]) -> Option<&Self> {
         match (path.split_first(), self) {
             (None, tile) => Some(tile),
@@ -395,7 +415,7 @@ impl Tile {
             DropZone::Right => Self::split(Columns, self, new),
             DropZone::Top => Self::split(Rows, new, self),
             DropZone::Bottom => Self::split(Rows, self, new),
-            DropZone::Center | DropZone::Pane(_) => self,
+            DropZone::Center => self,
         }
     }
 
@@ -456,16 +476,9 @@ impl Tile {
     }
 }
 
-/// The editor split in two (F19): each pane has its own tabs (`OpenFile::pane`, 0 is the
-/// left/top one). The active tab is shown in its pane and `other` in the other pane.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Split {
-    pub direction: SplitDirection,
-    pub other: usize,
-}
-
-/// Where a dragged tab is dropped in the editor: an edge splits it, the centre keeps one
-/// pane and, once split, a pane takes the tab.
+/// Where a dragged tab is dropped in a pane of the editor: an edge splits that pane, the
+/// centre of another pane takes the tab (F19). A panel held by its title lands the same way
+/// (F39).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropZone {
     Left,
@@ -473,7 +486,6 @@ pub enum DropZone {
     Top,
     Bottom,
     Center,
-    Pane(usize),
 }
 
 /// A pane's tab bar: the first tab drawn and the tab it last brought into view, so that it
@@ -509,7 +521,7 @@ impl DropZone {
 pub(super) struct TabDrag {
     pub tab: usize,
     pub previous: Option<usize>,
-    pub zone: Option<DropZone>,
+    pub zone: Option<(usize, DropZone)>,
 }
 
 /// Text chosen with the mouse in a terminal (Q57): the cells (row, column inside its border)
@@ -566,16 +578,17 @@ pub struct Regions {
     pub about_update: Rect,
     /// About's Release notes, and the All, New and Fixed of the notes dialog (F18).
     pub about_notes: Rect,
+    pub about_report: Rect,
     pub notes_filters: Vec<(NotesFilter, Rect)>,
     pub dialog_next: Rect,
     pub dialog_skip: Rect,
     /// Both editor panes together; `editor` is the text area of the active pane.
     pub editor_body: Rect,
-    /// Each pane with its tab bar, its tab bar and its text area (the second one only when
-    /// split).
-    pub pane_areas: [Rect; 2],
-    pub tab_bars: [Rect; 2],
-    pub pane_bodies: [Rect; 2],
+    /// Each pane with its tab bar, its tab bar and its text area, by the pane's number (only
+    /// the panes there are).
+    pub pane_areas: [Rect; super::MAX_PANES],
+    pub tab_bars: [Rect; super::MAX_PANES],
+    pub pane_bodies: [Rect; super::MAX_PANES],
     /// The `‹` and `›` of a tab bar with hidden tabs: pane, right side, area.
     pub tab_arrows: Vec<(usize, bool, Rect)>,
     pub search_input: Rect,

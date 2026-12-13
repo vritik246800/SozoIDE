@@ -396,8 +396,8 @@ fn help_shows_its_sections_in_boxes_and_scrolls_when_short() {
         "Click a commit",
         "Remove the builder row",
         "Undo the last edit",
-        "New, duplicate, rename,",
-        "copy path,",
+        "New, rename, delete,",
+        "compress, copy path",
         "Turn the model",
         "Run the file or its project",
         "Suggestions (language server)",
@@ -408,7 +408,7 @@ fn help_shows_its_sections_in_boxes_and_scrolls_when_short() {
         "Volume down / up",
         "Leave full screen, close",
         "Select in a page of text",
-        "Cut, copy, paste (Explorer)",
+        "Cut, copy, paste the marked",
         "Cut, copy, paste the text",
     ] {
         assert!(text.contains(keys), "{keys}");
@@ -496,7 +496,11 @@ fn help_shows_the_dependencies_tab_with_its_table_and_summary() {
     }
     assert!(!text.contains("Reset shortcuts"), "the other tab's row");
     assert_eq!(app.regions.dependency_rows.len(), 2);
-    assert_eq!(app.regions.help_tabs.len(), 2);
+    assert_eq!(
+        app.regions.help_tabs.len(),
+        4,
+        "Shortcuts, Settings, Dependencies, Tools"
+    );
     // What the package manager says (TODO 6.2.2): a newer version, or the latest.
     app.dependencies.as_mut().unwrap().outdated = vec![None, Some(true)];
     terminal.draw(|frame| draw(frame, &mut app)).unwrap();
@@ -744,4 +748,204 @@ fn release_notes_show_every_version_and_the_filter_chooses_new_or_fixed() {
     terminal.draw(|frame| draw(frame, &mut app)).unwrap();
     let text = buffer_text(&terminal);
     assert!(text.contains(&new) && !text.contains(&fixed));
+}
+
+#[test]
+fn the_tutorial_teaches_i_to_edit() {
+    use crate::update::Welcome;
+    let mut app = App::new(PathBuf::from(env!("CARGO_MANIFEST_DIR"))).unwrap();
+    app.welcome = Welcome::Tutorial;
+    settle(&mut app);
+    let step = (0..crate::app::TUTORIAL_STEPS)
+        .find(|step| {
+            app.tutorial_step = *step;
+            frame(&mut app, 120, 40).contains("Read, then edit")
+        })
+        .expect("a step about reading and editing");
+    app.tutorial_step = step;
+    let text = frame(&mut app, 120, 40);
+    for expected in ["Press I", "to edit", "Esc", "VIEW", "EDIT"] {
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}
+
+/// Help's Tools tab (F51): the filter, groups, marks, states and parts, legible at 80×24 and
+/// 60×20.
+#[test]
+fn the_tools_tab_draws_groups_marks_and_filter_at_80x24() {
+    use crate::update::deps::{Found, components};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    for _ in 0..3 {
+        app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    }
+    assert_eq!(app.help_tab, crate::app::HelpTab::Tools);
+    let table = components("macos", |tool| tool == "brew", &[]);
+    let tab = crate::app::ToolsTab::new(&table, None);
+    let found = tab
+        .parts()
+        .iter()
+        .map(|part| {
+            if part.program == "rustc" {
+                Found::Installed(None)
+            } else {
+                Found::Missing
+            }
+        })
+        .collect();
+    let mut tab = tab.checked(found);
+    tab.marked[0] = true;
+    app.tabs.tools = Some(tab);
+    settle(&mut app);
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        for text in [" Tools ", " Settings ", "/ to filter", "Group: All"] {
+            assert!(screen.contains(text), "{text}\n{screen}");
+        }
+        assert!(screen.contains("[x] Rust"), "{screen}");
+        assert!(screen.contains("Missing"), "{screen}");
+    }
+    let screen = frame(&mut app, 120, 30);
+    assert!(
+        screen.contains("Languages") && screen.contains("rust-analyzer (missing)"),
+        "{screen}"
+    );
+    app.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE));
+    let screen = frame(&mut app, 120, 30);
+    assert!(
+        screen.contains("Group: Databases") && screen.contains("MySQL"),
+        "{screen}"
+    );
+    assert!(!screen.contains("[x] Rust"), "{screen}");
+}
+
+/// Help's Settings tab (F52): every setting with its value.
+#[test]
+fn the_settings_tab_draws_every_setting_with_its_value() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(app.help_tab, crate::app::HelpTab::Settings);
+    settle(&mut app);
+    let screen = frame(&mut app, 120, 40);
+    for (name, value) in [
+        ("autosave_seconds", "2"),
+        ("wrap ", "false"),
+        ("wrap_markdown", "true"),
+        ("update_channel", "stable"),
+        ("terminal_scrollback", "10000"),
+    ] {
+        let line = screen
+            .lines()
+            .find(|line| line.contains(name))
+            .unwrap_or_else(|| panic!("{name}\n{screen}"));
+        assert!(line.contains(value), "{line}");
+    }
+    assert!(screen.contains("Space/Enter: change"), "{screen}");
+    let small = frame(&mut app, 60, 20);
+    assert!(small.contains("autosave_seconds"), "{small}");
+}
+
+/// «Report issue» (F53): the button in About, the fields, then the preview with what leaves
+/// and where, legible at 80×24 and 60×20.
+#[test]
+fn the_report_dialog_shows_what_leaves_and_where_at_80x24() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let directory = tempfile::tempdir().unwrap();
+    let mut app = App::new(directory.path().to_path_buf()).unwrap();
+    let key = |app: &mut App, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+    settle(&mut app);
+    app.focus = crate::app::Focus::Editor;
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(app.overlay, crate::app::Overlay::About);
+    settle(&mut app);
+    let screen = frame(&mut app, 120, 50);
+    assert!(screen.contains("Report issue [R]"), "{screen}");
+    key(&mut app, KeyCode::Char('r'));
+    for character in "It froze".chars() {
+        key(&mut app, KeyCode::Char(character));
+    }
+    key(&mut app, KeyCode::Enter);
+    for character in "after a paste".chars() {
+        key(&mut app, KeyCode::Char(character));
+    }
+    app.tick();
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        assert!(screen.contains("Report an issue"), "{screen}");
+        assert!(screen.contains("Title It froze"), "{screen}");
+        assert!(screen.contains("after a paste"), "{screen}");
+        assert!(screen.contains("[ ] Attach sozo --diagnose"), "{screen}");
+    }
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::Enter);
+    for (width, height) in [(80, 24), (60, 20)] {
+        let screen = frame(&mut app, width, height);
+        assert!(screen.contains("This is what leaves:"), "{screen}");
+        assert!(
+            screen.contains("In your browser, on the SozoIDE issues page"),
+            "{screen}"
+        );
+        assert!(screen.contains("Enter sends"), "{screen}");
+    }
+}
+
+/// Help lists the key that starts editing, the diagram viewer's keys and the Agents panel's
+/// (TODO 1.2.1, 2.2.1, 7.3.1): the two commands are rows a click changes (F29).
+#[test]
+fn help_lists_edit_mode_the_diagram_keys_and_the_agents_panel() {
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    };
+    let mut app = App::new(PathBuf::from(env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(160, 50)).unwrap();
+    app.handle_key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    settle(&mut app);
+    let mut text = String::new();
+    let mut clickable = Vec::new();
+    for scroll in (0..200).step_by(10) {
+        app.overlay_scroll = scroll;
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        text.push_str(&buffer_text(&terminal));
+        clickable.extend(app.regions.help_keys.iter().map(|(action, _)| *action));
+    }
+    for part in [
+        "MCP servers and AI agents",
+        "forget a note (Alt+A)",
+        "Back to reading (VIEW)",
+        "Diagrams",
+        "Show all",
+        "Its code, or the drawing again",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+    for action in [Action::EditMode, Action::Agents] {
+        assert!(
+            clickable.contains(&action),
+            "{action:?} is not a row to click"
+        );
+    }
+    // A click on the Agents row waits for its new keys.
+    app.overlay_scroll = 0;
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    let (_, area) = app
+        .regions
+        .help_keys
+        .iter()
+        .find(|(action, _)| *action == Action::Agents)
+        .copied()
+        .expect("the Agents row is on the first page");
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: area.x + 2,
+        row: area.y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert!(app.key_editor.capturing);
+    assert_eq!(app.key_editor.selected, Some(Action::Agents));
 }

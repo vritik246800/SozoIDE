@@ -43,8 +43,13 @@ impl ConnectionStore {
     }
 
     fn save(&self, connections: &[ConnectionConfig]) -> Result<()> {
+        // A SQLite file opened from the Explorer stays out until it is saved (Q108).
         let contents = toml::to_string_pretty(&ConnectionsFile {
-            connections: connections.to_vec(),
+            connections: connections
+                .iter()
+                .filter(|connection| !connection.temporary)
+                .cloned()
+                .collect(),
         })
         .context("Could not serialize connection metadata")?;
         crate::storage::write(&self.path, &contents)
@@ -284,6 +289,26 @@ fn sqlite_target(url: &str) -> Result<(Option<String>, rusqlite::OpenFlags)> {
     Ok((Some(path.to_owned()), flags))
 }
 
+/// Whether `path` is a SQLite database: it starts with `SQLite format 3\0` (Q108). Only the
+/// first 16 bytes are read; a file that cannot be read is not one.
+pub fn is_sqlite_file(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut header = [0u8; 16];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_ok_and(|()| &header == b"SQLite format 3\0")
+}
+
+/// A SQLite file opened as it is, read and write, never created (Q108); its name is never
+/// part of a URL, so `?`, quotes and `;` in it mean nothing.
+pub(crate) fn open_sqlite_file(path: &std::path::Path) -> Result<Pool> {
+    use rusqlite::OpenFlags;
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = rusqlite::Connection::open_with_flags(path, flags)
+        .map_err(|error| anyhow!("SQLite connection failed: {error}"))?;
+    sqlite_pool(connection)
+}
+
 fn open_sqlite(url: &str) -> Result<Pool> {
     let (path, flags) = sqlite_target(url)?;
     let connection = match &path {
@@ -291,6 +316,10 @@ fn open_sqlite(url: &str) -> Result<Pool> {
         None => rusqlite::Connection::open_in_memory_with_flags(flags),
     }
     .map_err(|error| anyhow!("SQLite connection failed: {error}"))?;
+    sqlite_pool(connection)
+}
+
+fn sqlite_pool(connection: rusqlite::Connection) -> Result<Pool> {
     connection
         .busy_timeout(Duration::from_secs(5))
         .map_err(|error| anyhow!("SQLite connection failed: {error}"))?;
@@ -800,6 +829,71 @@ mod tests {
     use crate::database::DatabasePanel;
 
     #[test]
+    fn a_sqlite_file_opens_in_the_database_panel_and_a_fake_db_stays_binary() {
+        let directory = tempfile::tempdir().unwrap();
+        // A real database, under a name with quotes and `;` (and `?` where the system allows it:
+        // Windows refuses it in a file name).
+        let real = directory.path().join(if cfg!(windows) {
+            "shop'; DROP.db"
+        } else {
+            "shop'; DROP?.db"
+        });
+        rusqlite::Connection::open(&real)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE items (id INTEGER, name TEXT); INSERT INTO items VALUES (1, 'a');",
+            )
+            .unwrap();
+        assert!(is_sqlite_file(&real));
+        // Hostile: empty, a header cut short, a text file named .db, a folder, nothing there.
+        let empty = directory.path().join("empty.db");
+        std::fs::write(&empty, b"").unwrap();
+        let cut = directory.path().join("cut.sqlite");
+        std::fs::write(&cut, b"SQLite format").unwrap();
+        let fake = directory.path().join("fake.db3");
+        std::fs::write(&fake, b"SQLite format 4\0 and more text").unwrap();
+        for path in [
+            &empty,
+            &cut,
+            &fake,
+            &directory.path().to_path_buf(),
+            &directory.path().join("gone.db"),
+        ] {
+            assert!(!is_sqlite_file(path), "{}", path.display());
+        }
+        // Opened: a connection that is not saved, its tables read, the file as it was.
+        let config_path = directory.path().join("connections.toml");
+        let mut panel = DatabasePanel::with_config_path(&config_path).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(panel.open_file(real.clone())).unwrap();
+        runtime.block_on(panel.load_catalog()).unwrap();
+        let connection = panel.active_config().unwrap().clone();
+        assert!(connection.temporary && connection.name.ends_with("(not saved)"));
+        assert!(panel.catalog.as_ref().unwrap().object("items").is_some());
+        // Opened again: the same connection.
+        runtime.block_on(panel.open_file(real.clone())).unwrap();
+        assert_eq!(panel.connections.len(), 1);
+        // Saving another connection leaves it out of connections.toml.
+        let store = ConnectionStore {
+            path: config_path.clone(),
+        };
+        store.save(&panel.connections).unwrap();
+        assert!(
+            !std::fs::read_to_string(&config_path)
+                .unwrap()
+                .contains("shop")
+        );
+        // A file that is not a database does not open.
+        let mut other = DatabasePanel::with_config_path(&config_path).unwrap();
+        assert!(
+            runtime
+                .block_on(other.open_file(directory.path().join("gone.db")))
+                .is_err()
+        );
+        assert!(other.connections.is_empty());
+    }
+
+    #[test]
     fn persisted_metadata_can_be_loaded_without_a_password() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("connections.toml");
@@ -813,6 +907,7 @@ mod tests {
             port: None,
             username: None,
             tls: Default::default(),
+            temporary: false,
         };
         let store = ConnectionStore { path: path.clone() };
         store.save(std::slice::from_ref(&config)).unwrap();

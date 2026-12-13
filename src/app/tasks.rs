@@ -76,12 +76,43 @@ impl Setup {
     }
 }
 
-/// Help's two tabs (F33).
+/// Help's tabs (F33, F51, F52), in their order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HelpTab {
     #[default]
     Shortcuts,
+    Settings,
     Dependencies,
+    Tools,
+}
+
+impl HelpTab {
+    pub const ALL: [Self; 4] = [
+        Self::Shortcuts,
+        Self::Settings,
+        Self::Dependencies,
+        Self::Tools,
+    ];
+
+    /// The tab beside it, without going round.
+    pub fn step(self, forward: bool) -> Self {
+        let index = Self::ALL.iter().position(|tab| *tab == self).unwrap_or(0);
+        let next = if forward {
+            (index + 1).min(Self::ALL.len() - 1)
+        } else {
+            index.saturating_sub(1)
+        };
+        Self::ALL[next]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Shortcuts => " Shortcuts ",
+            Self::Settings => " Settings ",
+            Self::Dependencies => " Dependencies ",
+            Self::Tools => " Tools ",
+        }
+    }
 }
 
 /// The Dependencies tab: every component, what was found of each once checked, the chosen
@@ -285,7 +316,8 @@ impl App {
 
     /// The line goes to the bottom terminal, which opens with the focus.
     pub(super) fn type_command(&mut self, line: &str, status: String, task: bool) {
-        let line = match crate::run::typed(line, std::env::consts::OS) {
+        let os = std::env::consts::OS;
+        let line = match crate::run::typed(line, os, crate::terminal::powershell()) {
             Ok(line) => line,
             Err(why) => {
                 self.status = why;
@@ -330,6 +362,7 @@ impl App {
                         }
                         self.overlay = super::Overlay::None;
                     }
+                    self.tabs.entered(&confirm.line);
                     self.confirmed.insert(confirm.line.clone());
                     self.type_command(&confirm.line, confirm.running, confirm.task);
                     if let Some((name, request)) = confirm.server {
@@ -390,7 +423,7 @@ impl App {
 
     /// Help's Dependencies tab opens: the check starts unless it has a result.
     /// Every component with the commands of this machine.
-    pub(super) fn all_components() -> Vec<Component> {
+    pub(crate) fn all_components() -> Vec<Component> {
         deps::components(
             std::env::consts::OS,
             deps::on_path,
@@ -488,7 +521,11 @@ impl App {
     pub(super) fn open_dependencies(&mut self) {
         self.help_tab = HelpTab::Dependencies;
         let dependencies = self.dependencies.get_or_insert_with(|| Dependencies {
-            components: Self::all_components(),
+            // SozoIDE's own tools; the rest is in the Tools tab (F51).
+            components: Self::all_components()
+                .into_iter()
+                .filter(|component| deps::TOOLS.contains(&component.program))
+                .collect(),
             found: None,
             selected: 0,
             reader: None,
@@ -520,6 +557,8 @@ impl App {
     /// In the tick: the check's result, and the row being installed or updated once it
     /// changes; a language server now there starts at once (F35).
     pub(super) fn tick_dependencies(&mut self) {
+        self.tick_tools();
+        self.tick_report();
         if let Some(setup) = &mut self.setup
             && let Some(found) = setup
                 .reader

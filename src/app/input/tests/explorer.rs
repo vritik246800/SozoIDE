@@ -84,6 +84,7 @@ fn right_clicks_in_the_explorer_create_and_rename_files_and_folders() {
         [
             EntryAction::NewFile,
             EntryAction::NewFolder,
+            EntryAction::Compress,
             EntryAction::CopyPath,
             EntryAction::CopyRelativePath,
             EntryAction::RevealInSystem,
@@ -95,7 +96,7 @@ fn right_clicks_in_the_explorer_create_and_rename_files_and_folders() {
 
     // On the src folder: a new file goes inside it, opens and is selected.
     mouse(&mut app, MouseEventKind::Down(MouseButton::Right), 3, 1);
-    assert_eq!(app.entry_menu.as_ref().unwrap().actions.len(), 11);
+    assert_eq!(app.entry_menu.as_ref().unwrap().actions.len(), 12);
     app.regions.entry_menu_items = vec![(EntryAction::NewFile, Rect::new(3, 2, 14, 1))];
     mouse(&mut app, MouseEventKind::Down(MouseButton::Left), 5, 2);
     assert!(app.entry_menu.is_none());
@@ -279,6 +280,7 @@ fn the_explorer_cuts_copies_and_pastes_with_keys_and_the_menu() {
             EntryAction::Cut,
             EntryAction::Copy,
             EntryAction::Paste,
+            EntryAction::Compress,
             EntryAction::Duplicate,
             EntryAction::Rename,
             EntryAction::Delete,
@@ -653,4 +655,62 @@ fn several_entries_are_marked_filtered_copied_duplicated_and_moved_by_dragging()
     assert!(app.dim_ignored);
     press(&mut app, KeyCode::Char('i'), KeyModifiers::NONE);
     assert!(!app.dim_ignored);
+}
+
+/// TODO 3.2.1: Cut from the menu on one of several marked entries keeps them all, and Paste
+/// from the menu of another folder moves them all there; Ctrl+X does the same.
+#[test]
+fn cut_of_marked_entries_from_the_menu_pastes_them_all_where_the_right_click_is() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    for folder in ["from", "to"] {
+        std::fs::create_dir(root.join(folder)).unwrap();
+    }
+    for file in ["from/one.txt", "from/two.txt", "from/stay.txt"] {
+        std::fs::write(root.join(file), file).unwrap();
+    }
+    let mut app = App::new(root.clone()).unwrap();
+    app.focus = Focus::Explorer;
+    let index = |app: &App, path: &str| {
+        app.entries
+            .iter()
+            .position(|entry| entry.path == root.join(path))
+            .unwrap()
+    };
+    app.selected_entry = index(&app, "from");
+    app.activate_selected();
+    app.open_file(root.join("from/one.txt")).unwrap();
+    app.marked.insert(root.join("from/one.txt"));
+    app.marked.insert(root.join("from/two.txt"));
+    app.open_entry_menu(Some(index(&app, "from/two.txt")), (1, 1));
+    app.choose_entry_action(EntryAction::Cut);
+    assert!(app.status.contains("2 entries"), "{}", app.status);
+    app.open_entry_menu(Some(index(&app, "to")), (1, 1));
+    app.choose_entry_action(EntryAction::Paste);
+    assert!(root.join("to/one.txt").is_file() && root.join("to/two.txt").is_file());
+    assert!(root.join("from/stay.txt").is_file() && !root.join("to/stay.txt").exists());
+    assert_eq!(
+        app.open_files[0].path,
+        root.join("to/one.txt"),
+        "the tab follows"
+    );
+    assert!(app.marked.is_empty() && app.file_clipboard.is_none());
+
+    // Cut on an entry that is not marked takes only it, as before.
+    app.marked.insert(root.join("to/one.txt"));
+    app.open_entry_menu(Some(index(&app, "from/stay.txt")), (1, 1));
+    app.choose_entry_action(EntryAction::Cut);
+    app.open_entry_menu(Some(index(&app, "to")), (1, 1));
+    app.choose_entry_action(EntryAction::Paste);
+    assert!(root.join("to/stay.txt").is_file() && root.join("to/one.txt").is_file());
+
+    // Ctrl+X on the marked ones, Ctrl+V on a folder: all of them.
+    app.marked.clear();
+    app.marked.insert(root.join("to/one.txt"));
+    app.marked.insert(root.join("to/two.txt"));
+    app.focus = Focus::Explorer;
+    press(&mut app, KeyCode::Char('x'), KeyModifiers::CONTROL);
+    app.selected_entry = index(&app, "from");
+    press(&mut app, KeyCode::Char('v'), KeyModifiers::CONTROL);
+    assert!(root.join("from/one.txt").is_file() && root.join("from/two.txt").is_file());
 }

@@ -73,7 +73,7 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 ## Contents
 
 - [Why SozoIDE](#why-sozoide)
-- [Features](#features): [Explorer](#explorer) · [Editor](#editor) · [IntelliSense](#intellisense) · [Run](#run) · [Debug](#debug) · [Pictures, videos, 3D models and PDF](#pictures-videos-3d-models-and-pdf) · [Terminals](#terminals) · [Layout](#layout) · [Your own shortcuts](#your-own-shortcuts) · [Source Control](#source-control) · [Database](#database)
+- [Features](#features): [Explorer](#explorer) · [Editor](#editor) · [IntelliSense](#intellisense) · [Run](#run) · [Debug](#debug) · [Pictures, videos, 3D models and PDF](#pictures-videos-3d-models-and-pdf) · [Terminals](#terminals) · [Layout](#layout) · [Your own shortcuts](#your-own-shortcuts) · [Source Control](#source-control) · [Database](#database) · [AI agents and MCP](#ai-agents-and-mcp)
 - [Install](#install) and [Requirements](#requirements)
 - [Usage](#usage) and [Keys](#keys)
 - [Updates](#updates), [Privacy](#privacy), [Settings and files](#settings-and-files)
@@ -85,7 +85,7 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 - **One binary, three systems.** `sozo` runs the same on Windows, macOS and Linux, on x86_64 and ARM64, and installs with a native installer.
 - **Fast while you type.** Highlighting is redone only from the line you changed (at most a few tens of milliseconds a key on long files), a frame draws in under a millisecond, and language servers, Git, builds and videos run in their own processes or threads: the editor never waits for them.
 - **Your terminal's look.** SozoIDE has no colours of its own: it draws with the 16 ANSI colours of your terminal theme and shows every shortcut the way your system types it.
-- **Nothing to hunt for.** Help's Dependencies tab lists every tool it and your projects use (`git`, `ffmpeg`, Rust, Node.js, Python, Java, Go, Docker, CMake, the language servers and debuggers) with its version, and installs or updates one with your package manager when you press `Enter`; its row changes by itself once it is done, and a language server installed there starts at once. Nothing is installed without asking.
+- **Nothing to hunt for.** Help's Dependencies tab lists what SozoIDE itself runs (`git`, `curl`, `ffmpeg`) and installs or updates one with your package manager when you press `Enter`. The Tools tab has the rest in groups — each language with its runtime, language server and debugger together (Rust, Python, Go, Java, JavaScript/TypeScript, C/C++, Lua, PHP and Lean), MySQL and PostgreSQL, and tmux, Docker, CMake and other servers: filter them (`/`, `G` for the group, `S` for the state), mark several with `Space` and install (`I`), update (`U`) or uninstall (`D`) them in one command per package manager, after you see it and press `Enter`. Uninstall only offers what SozoIDE installed itself (kept in `installed.toml`). The Settings tab shows every setting of `settings.toml` and changes it at once, line wrap included. Nothing is installed without asking.
 - **Tested where it runs.** More than 300 tests run on Windows, macOS and Linux on every pull request, with end-to-end ones that drive the real binary through a real PTY; every installer is built natively on its own system and architecture, installed there the way a user would, and only then released.
 - **Live.** What you do elsewhere shows at once: the open Source Control follows commits and changes made in a terminal, the Database reads its tables again after `CREATE`, `ALTER` or `DROP`, and the Explorer, the open tabs and the Git marks follow the disk.
 
@@ -97,7 +97,7 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 - The project's name on the title with buttons for a new file, a new folder, reading the tree again and closing every folder. The file of the active tab is revealed and marked.
 - A file explorer's keys: `Left` closes a folder or goes up, `Right` opens or goes in, `Home`, `End`, `PageUp`, `PageDown`, `F2` renames, `N` and `Shift+N` make a file and a folder, `Delete` sends to the Trash (`Shift+Delete` deletes for good, after its own question), and `Ctrl+Z` undoes the last move, rename or delete (on macOS the Finder's *Put Back* restores from the Trash).
 - `Ctrl`+click and `Shift`+click mark several entries; `/` finds a name anywhere in the project, also in closed folders; drag a row onto a folder to move it there after `Enter`; files your `.gitignore` names are dim (`I` turns it off). Huge folders show 10 000 entries and say how many more.
-- Right-click to create a file (its icon follows the extension you type) or a folder, to duplicate, rename or delete (it asks first), to copy the path or show it in your file manager, and to cut, copy and paste files and folders; `Ctrl+X`, `Ctrl+C` and `Ctrl+V` do the same on the selected entry. A copy in the same folder becomes `name copy`, `name copy 2`…; a move never overwrites anything.
+- Right-click to create a file (its icon follows the extension you type) or a folder, to duplicate, rename or delete (it asks first), to copy the path or show it in your file manager, and to cut, copy and paste files and folders (all the marked ones when you right-click one of them); `Ctrl+X`, `Ctrl+C` and `Ctrl+V` do the same on the marked entries, or the selected one. Right-click a `.zip`, `.tar` or `.tar.gz` to extract it beside itself or into a folder of its own (nothing is written over a file that is there, and nothing leaves that folder), and choose «Compress…» on anything to pick files, or the whole project, and save them as a `.zip` in a folder you choose from your home folder; files your `.gitignore` leaves out stay out unless you ask. A copy in the same folder becomes `name copy`, `name copy 2`…; a move never overwrites anything.
 - **Properties** in the same menu: kind, location, size, what a folder contains, when it was created, modified and last opened, and its permissions. A big folder says *Calculating…* while it is counted in the background, then shows its size in KB, MB, GB or TB.
 - Git marks, as in VS Code: the Source Control letter (`M`, `A`, `U`, `D`, `R`…) at the right of every changed file, its name in the same colour, and on a folder how many files changed inside.
 - The tree follows other programs: what they create, rename or delete shows up within a second.
@@ -106,13 +106,14 @@ Everything also answers to the mouse: click, right-click, drag a tab to split th
 
 ### Editor
 
-- Tabs with a scrolling tab bar; drag a tab to an edge of the editor to split it side by side or stacked, each side with its own tabs.
+- Files open to read: the title and the status bar say `VIEW`, the cursor is a block and typing changes nothing. `I` starts editing (`EDIT`, a bar cursor) and `Esc` goes back to reading; a file you just created opens ready to write. `modal_editing = false` in `settings.toml` edits at once, as before.
+- Tabs with a scrolling tab bar; drag a tab to an edge of any editor pane to split that pane side by side or stacked, up to 8 panes, each with its own tabs; `Ctrl+Alt` and the arrows go from pane to pane.
 - Git marks in the margin, as in VS Code: a green bar on lines added since the last commit, a yellow one on lines changed and a red mark where lines were deleted, also for edits not saved yet.
 - Edits save themselves after two idle seconds and before you switch tabs or quit. A file changed by another program is read again (your unsaved edits are kept).
 - Select with the mouse or `Shift` and the arrows, `Ctrl+A` for everything; copy, cut and paste with `Ctrl+C`, `Ctrl+X`, `Ctrl+V` or the right-click menu, through the system clipboard (and OSC 52 over SSH). `Ctrl+Z` undoes, a word or a paste at a time.
-- Syntax highlighting for more than 30 languages, from Rust, Go, C, Java and Python to SQL, JSP, Astro and Mermaid, and for configuration files by their name (`.env`, `Cargo.lock`, `.config`, `.properties`, `Dockerfile`, `Makefile`, `.gitignore`…).
+- Syntax highlighting for more than 30 languages, from Rust, Go, C, Java and Python to SQL, JSP, Astro, Mermaid, Lean 4, PowerShell (`.ps1`, `.psm1`, `.psd1`) and Inno Setup (`.iss`); YAML keys, values, anchors, tags and block scalars each in a colour of their own, and for configuration files by their name (`.env`, `Cargo.lock`, `.config`, `.properties`, `Dockerfile`, `Makefile`, `.gitignore`…).
 - `[[Links]]` in Markdown, as in Obsidian, show only their text; a click opens the document in a new tab, or goes to its tab.
-- Markdown drawn as you read it: headings, quotes, rules, framed code blocks, aligned tables with inline formatting, *italic*, **bold** and ==highlight==, and Mermaid diagrams in box-drawing characters (flowchart, sequence, class, state, C4, ZenUML, Kanban, Radar, Treemap and more). The source comes back under the cursor or the mouse.
+- Markdown drawn as you read it: headings, quotes, rules, framed code blocks, aligned tables with inline formatting, *italic*, **bold** and ==highlight==, tasks (`- [ ]`, `- [/]` half done, `- [x]` done and struck through; a click on the box moves it on), and Mermaid diagrams in box-drawing characters (flowchart, sequence, class, state, C4, ZenUML, Kanban, Radar, Treemap and more). The source of a line comes back under the cursor or the mouse; a diagram stays drawn, and its code shows with a double click or while editing in it. Click a diagram to look at it closely: the wheel or `+`/`-` zoom (below real size it becomes its shape in Braille), a drag or the arrows move it, `F` shows it all, `0` is real size and `Esc` goes back. `.mmd` and `.mermaid` files open drawn whole, the same way.
 - `Ctrl+P` finds in the file as you type and marks every match (`◂ 3/12 ▸`); `Ctrl+Shift+P` searches the whole folder in the background, groups the results by file and skips what `.gitignore` lists.
 
 ### IntelliSense
@@ -128,7 +129,7 @@ Problems underlined in red (errors) or yellow (warnings), with the message of th
 | TypeScript, JavaScript | typescript-language-server |
 | Go | gopls |
 | Shell (sh, bash, zsh) | bash-language-server |
-| YAML | yaml-language-server |
+| YAML | yaml-language-server (formats with `Shift+Alt+F`; never fetches schemas from schemastore.org) |
 | PHP | intelephense |
 | HTML, CSS, SCSS, Less, JSON | vscode-langservers-extracted |
 | Lua | lua-language-server |
@@ -181,13 +182,13 @@ cwd = "backend"   # optional, from the project's root
 
 ### Pictures, videos, 3D models and PDF
 
-- Pictures (PNG, JPEG, GIF, WebP, BMP, ICO, TIFF, TGA, PNM, QOI, HDR), animated GIFs and videos (MP4, MOV, MKV, WebM, AVI, M4V) are drawn in half blocks in their own colours, two pixels a cell, on any terminal. Videos play through the system's `ffmpeg` at 15 frames a second, in your terminal's picture protocol when it has one (Kitty, Sixel, iTerm2), with sound through `ffplay`: a bar under the video shows the time and has buttons to play, pause, stop, seek, change the volume and the speed and fill the screen; click or drag the bar to seek, click the video to pause, and the wheel changes the volume.
+- Pictures (PNG, JPEG, GIF, WebP, BMP, ICO and CUR of every kind, TIFF, TGA, PNM, QOI, HDR), animated GIFs and videos (MP4, MOV, MKV, WebM, AVI, M4V) are drawn in half blocks in their own colours, two pixels a cell, on any terminal. Videos play through the system's `ffmpeg` at 15 frames a second, in your terminal's picture protocol when it has one (Kitty, Sixel, iTerm2), with sound through `ffplay`: a bar under the video shows the time and has buttons to play, pause, stop, seek, change the volume and the speed and fill the screen; click or drag the bar to seek, click the video to pause, and the wheel changes the volume.
 - 3D models (`.glb`, `.gltf`) open in a tab, lit and with their colours: `←`/`→` turn them, `↑`/`↓` tilt them, `+`/`-` or the wheel zoom, and a drag turns them with the mouse.
 - PDF files open one page at a time. A page with only text shows its text, sharp, to select, copy and search with `Ctrl+P`; a page with a picture, a diagram or another drawing shows whole as a small picture through your terminal's picture protocol (Sixel, Kitty or iTerm2), or half blocks without one.
 
 ### Terminals
 
-A bottom and a right terminal, each with its own shell, that work as any terminal: full-screen programs such as Claude Code, vim and htop get the wheel, the mouse and every key, `Ctrl` and a letter go to the program (`F6` leaves the terminal), and a shell has 10,000 rows of scrollback on the wheel or Page Up and Page Down. The bottom one opens up to three shells, each in a tab: click `+` for another one and the `x` of a tab to close it (one always stays). The right one always has two tabs. `Ctrl+PageDown` and `Ctrl+PageUp` switch tabs. Drag the mouse over a terminal to select its text: letting go copies it. `Shift+Enter` writes a new line without running it, as zsh, fish and tools like Claude Code expect (your terminal has to tell SozoIDE about Shift: kitty, WezTerm, Ghostty, iTerm2 and Windows do). Drag the dividers to resize every panel. On Windows the terminals need Windows 10 version 1809 or newer; on an older one SozoIDE opens without them.
+A bottom and a right terminal, each with its own shell, that work as any terminal: full-screen programs such as Claude Code, vim and htop get the wheel, the mouse and every key, `Ctrl` and a letter go to the program (`F6` leaves the terminal), and a shell has 10,000 rows of scrollback on the wheel or Page Up and Page Down. The bottom one opens up to three shells, each in a tab: click `+` for another one and the `x` of a tab to close it (one always stays). The right one always has two tabs. `Ctrl+PageDown` and `Ctrl+PageUp` switch tabs. Drag the mouse over a terminal to select its text: letting go copies it. `Shift+Enter` writes a new line without running it, as zsh, fish and tools like Claude Code expect (your terminal has to tell SozoIDE about Shift: kitty, WezTerm, Ghostty, iTerm2 and Windows do). Drag the dividers to resize every panel. On Windows the terminals run the shell you opened `sozo` from — CMD, PowerShell 7 or Windows PowerShell; opened from the Explorer or a shortcut, PowerShell 7 when it is installed — and need Windows 10 version 1809 or newer; on an older one SozoIDE opens without them. `Shift+F6` (or the split button on a terminal's tabs) shows two shells at once: side by side when the terminal is under the editor, one above the other when it is on a side, and it turns by itself when you move the panel.
 
 On macOS and Linux, tmux is optional: with it installed, `T` in Help's Dependencies tab runs each shell in a tmux session of its folder, so it keeps running after SozoIDE closes, and comes back the next time. Your tmux configuration stays as it is. On Windows tmux lives inside WSL, so the terminals are the plain ones.
 
@@ -205,11 +206,46 @@ Stage and commit, and scroll back through a timeline of every branch, each in it
 
 ### Database
 
-Connect to SQLite, PostgreSQL and MySQL and the tables and views appear on the left. Draw some as a diagram with their keys and relations, tick columns to build the query (group, count, sum, average, sort and filter) and get the `SELECT` with its joins in the SQL tab, ready to edit, copy or run with `Ctrl+Enter` or `F5`. The rows scroll both ways and come a thousand at a time (`L` loads more, `#` counts them all; `query_timeout_seconds` in `settings.toml` stops a slow query). On a table with a primary key, `Enter` edits a cell, `Delete` deletes a row and `+` copies one: each is shown as its statement with parameters and runs only after `Enter`. Copy the results as CSV, JSON or Markdown (`C`, `J`, `M`; with `Shift`, to a new file), see a long cell whole with `Space`, run `EXPLAIN` with `Alt+E`, open more SQL tabs with `Alt+T`, walk the history of a connection with `Alt+Up`/`Alt+Down` (a query with a password is never kept) and complete table and column names with `Ctrl+Space`. Each connection says whether it is encrypted; TLS can be preferred, required or verified, and a connection to another machine without it is warned about. A connection remembers its driver, host, user and database; its password goes to the system keyring — the Keychain on macOS, the Credential Manager on Windows, GNOME Keyring or KWallet on Linux — and never to a file. On Linux without a keyring running, the panel says the password was not saved.
+Connect to SQLite, PostgreSQL and MySQL and the tables and views appear on the left. Opening a SQLite file (`.db`, `.sqlite`, `.sqlite3`, `.db3`, checked by its header) shows its tables at once, as a connection that is not saved until you save it. Draw some as a diagram with their keys and relations, tick columns to build the query (group, count, sum, average, sort and filter) and get the `SELECT` with its joins in the SQL tab, ready to edit, copy or run with `Ctrl+Enter` or `F5`. The rows scroll both ways and come a thousand at a time (`L` loads more, `#` counts them all; `query_timeout_seconds` in `settings.toml` stops a slow query). On a table with a primary key, `Enter` edits a cell, `Delete` deletes a row and `+` copies one: each is shown as its statement with parameters and runs only after `Enter`. Copy the results as CSV, JSON or Markdown (`C`, `J`, `M`; with `Shift`, to a new file), see a long cell whole with `Space`, run `EXPLAIN` with `Alt+E`, open more SQL tabs with `Alt+T`, walk the history of a connection with `Alt+Up`/`Alt+Down` (a query with a password is never kept) and complete table and column names with `Ctrl+Space`. Each connection says whether it is encrypted; TLS can be preferred, required or verified, and a connection to another machine without it is warned about. A connection remembers its driver, host, user and database; its password goes to the system keyring — the Keychain on macOS, the Credential Manager on Windows, GNOME Keyring or KWallet on Linux — and never to a file. On Linux without a keyring running, the panel says the password was not saved.
 
 ### A guided start
 
 A short tutorial on the first start (skip it with `Esc`), and after an update a note with what is new in every version since the one you had. In About, `Release notes [N]` shows the notes of every version; `Tab` shows only what is new or only what was fixed. `F1` lists every key in boxed sections; the footer shows what just happened.
+
+### AI agents and MCP
+
+SozoIDE is the IDE; the agent is the AI CLI you open in one of its terminal tabs — Claude Code, Codex CLI, Gemini CLI, OpenCode or any other that speaks MCP. `sozo --mcp` is an MCP server over stdio that gives that CLI the project: its files without ignored ones and secrets, its manifests, Markdown, Git history and notes from earlier tasks, and the tools below. SozoIDE never starts an AI CLI, never talks to a model provider and never reads, keeps or passes anyone's credentials: your CLI keeps its own login, subscription or API key.
+
+Open the panel with `Alt+A`. Agents are **off** in every folder until you press `Space` there (`SOZO_NO_AGENTS=1` keeps them off everywhere); `S` stops them and cuts every connection. The panel lists the AI CLIs it finds and, with `Enter`, shows the command that adds `sozo --mcp` to each (for Claude Code: `claude mcp add --scope local --transport stdio sozo -- sozo --mcp`), typed into the bottom terminal only after a second `Enter`. Codex CLI forwards the variable the tools need only with `env_vars = ["SOZO_BRIDGE"]` in its `[mcp_servers.sozo]` entry.
+
+Reading works on its own, even with SozoIDE closed. Everything that writes or runs goes back to the SozoIDE that is open, which shows exactly what will happen — the file and how many lines change, or the folder and each command — and waits for `Enter` (`Esc` refuses; there is no "allow all"), and only in a folder you trust. Every request lands in a local audit log, shown in the panel.
+
+| MCP tool | What it does | Waits for `Enter` |
+| --- | --- | --- |
+| `list_files` | The project's files, without ignored files, `.git` and secrets | no |
+| `read_file` | The text of one project file, up to 256 KiB | no |
+| `search` | Lines of the project's files that contain a text | no |
+| `open_in_editor` | Opens a project file in SozoIDE at a line | no |
+| `diagnostics` | The language servers' errors and warnings of the open files | no |
+| `write_file` | Writes one project file | yes |
+| `build` | Builds the project with its own command and returns the output | yes |
+| `test` | Runs the project's tests and returns the output | yes |
+| `run` | Runs the project once and returns the output | yes |
+| `remember` | Keeps a note for later tasks in `.sozo/knowledge/` (ignored by Git) | yes |
+
+**Roles.** Five agents come as MCP prompts any CLI can use and as servers with their own permissions, enforced by SozoIDE whatever the client says: `sozo --mcp --role architect` and `--role reviewer` only read; `--role backend` and `--role frontend` write (only inside the folders given with `--allow DIR`, when given) and build and test; `--role testing` builds and tests. No role deletes, installs, pushes or reaches the network. Several roles can work at once, each in its own tab.
+
+**Claude Code gets more.** From the panel, SozoIDE writes the five roles as project subagents in `.claude/agents/sozo-*.md`, each limited to its own server's tools (`mcp__sozo-<role>__*`), never over a file you already have, and offers the `claude mcp add` commands of the role servers. Claude Code shows the role prompts as `/` commands.
+
+**Other MCP servers.** Servers listed in `mcp.toml` (settings folder; a project's `.sozo/mcp.toml` only in a trusted folder) are started from the panel, and their tools appear on their own and follow their changes. `sozo --mcp` offers them again; each call waits for `Enter`, and a role only gets the ones that say they only read.
+
+```toml
+[servers.docker]
+command = "docker"
+args = ["mcp", "gateway", "run"]
+```
+
+**No backdoors.** Nothing listens on the network: the CLI's `sozo --mcp` reaches the open SozoIDE through a Unix socket in a new folder only you can open (a named pipe on Windows) and a random token that only SozoIDE's terminals get. Answers never carry keys, tokens or passwords; paths stay inside the project; requests are limited in size and number.
 
 ## Install
 
@@ -252,6 +288,10 @@ On Linux the command starts with `sudo`, which asks for your password in the ter
 
 From a terminal, `install-tools.sh` (macOS, Linux) and `install-tools.cmd` (Windows), attached to each release, install the same tools: they skip what is there, ask first, and `--check` only says what is missing.
 
+### Uninstall
+
+`sozo -U` (or `--uninstall`) shows everything it would remove — the app the way you installed it (the DMG's app and its `/usr/local/bin/sozo` link, the DEB or RPM package, the MSI, or the `.tar.gz` binary), SozoIDE's settings, cache and data folders, and the tools it installed itself from Help — and asks twice before removing anything. It never runs without a terminal. You can also remove the package as usual: drag the app to the Bin, `sudo apt remove sozoide`, `sudo dnf remove sozoide`, or Settings > Apps on Windows. Saying no to `sozo -U` offers to report a problem instead.
+
 ## Usage
 
 ```sh
@@ -283,13 +323,15 @@ sozo --version
 | `Ctrl+P` | Search the open file |
 | `Ctrl+Shift+P` | Search the whole folder |
 | `Up` / `Down`, `◂` / `▸` (search) | Previous / next result; `Enter` opens it selected |
-| Right-click in the Explorer | New file, new folder, cut, copy, paste, duplicate, rename, delete (after a confirmation), copy path, reveal in file manager, properties |
+| Right-click in the Explorer | New file, new folder, cut, copy, paste (every marked entry), extract an archive here or into its folder, compress into a `.zip`, duplicate, rename, delete (after a confirmation), copy path, reveal in file manager, properties |
 | `Left` / `Right`, `Home` / `End`, `PageUp` / `PageDown` in the Explorer | Close a folder or go up / open or go in; first, last; a page |
 | `F2`, `N`, `Shift+N` in the Explorer | Rename, new file, new folder (elsewhere `F2` is About) |
 | `Delete`, `Shift+Delete`, `Ctrl+Z` in the Explorer | To the Trash, delete for good, undo the last move, rename or delete |
 | `Ctrl`+click, `Shift`+click, `/`, `I` in the Explorer | Mark several, a range; find a name in the whole project; dim ignored files or not |
 | Drag an Explorer row onto a folder | Move it there, after `Enter` |
 | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` in the Explorer | Cut / copy / paste the selected file or folder (paste goes into the selected folder) |
+| `I` / `Esc` (editor) | Start editing / go back to reading (the title says `EDIT` or `VIEW`) |
+| Click, wheel, drag, `+`/`-`/`0`/arrows, `F`, `Esc` (Mermaid diagram) | Look at a diagram closely: zoom, move, real size, show all, back; a double click shows its code |
 | `Ctrl+W` | Close the active tab |
 | `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
 | `Ctrl+/` | Comment or uncomment the lines |
@@ -307,7 +349,8 @@ sozo --version
 | `Shift+F11`, `Ctrl+F10`, `F8` | Step out, run to the cursor, pause |
 | `Shift+F9`, `Ctrl+Shift+W`, `Ctrl+Shift+E` | A breakpoint with a condition, a count or a message; watch an expression; evaluate one at the pause |
 | `Ctrl+Enter` or `F5` | Run the SQL query |
-| `F1` | Help with every command; `Left` / `Right` switch to the Dependencies tab and back |
+| `R` (About) | Report an issue: a title, what happened and, if you tick it, `sozo --diagnose`; you see exactly what goes and where (by `gh` when it is signed in, else the GitHub page in your browser), and nothing leaves before `Enter` |
+| `F1` | Help with every command; `Left` / `Right` switch between its tabs: Shortcuts, Settings, Dependencies and Tools |
 | `Up`/`Down`, `Enter`, `R`, `T` (Dependencies) | Choose a tool; show its install or update command, then `Enter` runs it; check again; tmux on or off (macOS, Linux) |
 | Drag a panel's title or a corner of its border | A box shows where it lands: to a side of a panel to share its place, to its centre to swap them, or to the window's edge; the editor moves from the free part of its tab bar |
 | Drag a divider, or a side or bottom border | Resize the panels on either side |
@@ -323,7 +366,7 @@ sozo --version
 | `Shift` + mouse wheel | Scroll the editor or the Explorer sideways |
 | Mouse wheel on the tabs, `‹` / `›` | Scroll the tab bar |
 | Drag a divider | Resize the Explorer and the terminals |
-| Drag a tab | To an edge of the editor: split it, each side with its own tabs; to the other side: move it there (a side without tabs closes) |
+| Drag a tab | To an edge of a pane: split that pane (up to 8), each pane with its own tabs; to the middle of another pane: move it there (a pane without tabs closes) |
 | `Shift` + arrows, `Home`, `End`, or drag the mouse | Select text in the editor |
 | `Ctrl+A` | Select all the text |
 | `Ctrl+Z` (also on macOS) | Undo the last edit in the editor |
@@ -353,16 +396,18 @@ sozo --version
 | `b`, `r`, `Delete` / `Shift+Delete`, `t`, `[` / `]`, `a`, `x` (Branches) | New, rename, delete a merged branch / any branch (asks), new tag; choose a stash entry, apply it, drop it (asks) |
 | `m` (Commit Graph), `Alt+Enter` (commit message) | More commits; a new line in the message |
 | `Alt+G` / `Alt+H` (editor) | Who changed each line / the commits that changed the file |
+| `Alt+A` | MCP servers and AI agents: `Space` on or off for the folder, `S` stop, `Enter` act; an AI CLI's request waits for `Enter` (`Esc` refuses) |
 | `F3` / `Shift+F3` / `Shift+F6` (terminal) | Find in the history (`Enter` older, `Shift+Enter` newer) / clear it / two shells side by side |
 | `Ctrl`+click, right click on a tab (terminal) | Open the web address or the `file:line` a program printed (web addresses and files of the project only) / name the tab |
-| `+` / `-` / wheel, arrows, `0` (picture) | Zoom, move, fit again |
+| `+` / `-` / wheel, arrows, `0` (picture) | Zoom, move, fit again; once zoomed the wheel and `Shift`+wheel move it, as on a zoomed PDF page |
+| Click or drag on the right or bottom border (text) | Scroll bars: jump to that place in the rows or the columns |
 | `Ctrl+P`, `Ctrl+L`, `@` in `Ctrl+O` (PDF) | Find on every page, go to a page, the table of contents |
 | `C` / `A` (video), `W` / `0` / `P` (3D model) | Subtitles / sound track; wireframe / reset the view / play its animation |
 | Click a task box, a link or a note (Markdown) | Tick it; open the file at its heading; go to the note |
 | `Ctrl+M`, `Alt+0`, `Alt+L` | One panel over the whole window and back; the layout SozoIDE came with; three layouts kept with a name |
-| `Ctrl+Alt` + arrows / `Ctrl+Alt+Shift` + arrows | Focus the panel on that side / move the panel to that edge |
+| `Ctrl+Alt` + arrows / `Ctrl+Alt+Shift` + arrows | Focus the editor pane or the panel on that side / move the panel to that edge |
 | `Alt+F7` / `Alt+F8` / `Alt+F9` | A named task of `.sozo.toml` / the last one again / the test under the cursor, each after its dialog |
-| `Alt+S` / `Alt+D` / `Shift+F10` | The file also in the other pane, kept the same / compare it with another side by side / the menu of a right click |
+| `Alt+S` / `Alt+D` / `Shift+F10` | The file also in the next pane, kept the same / compare it with another side by side / the menu of a right click |
 | `Enter`, `Delete`, `+`, `Space`, `C` / `J` / `M`, `L`, `#` (Database results) | Edit the cell, delete the row, copy the row (each after `Enter` on its statement); the cell whole; copy as CSV / JSON / Markdown (`Shift`: a file); load more; count |
 | `Alt+E`, `Alt+T`, `Alt+W`, `Alt+1`…`9`, `Alt+Up` / `Alt+Down`, `Ctrl+Space` (Database) | `EXPLAIN`; new / close / go to an SQL tab; history of the connection; complete a name |
 | `Up` / `Down` or the mouse wheel (Help, What's new) | Scroll a dialog taller than the terminal |
@@ -393,15 +438,18 @@ SozoIDE has no settings screen to learn: it remembers what you do and reads thre
 | `SOZO_REDUCED_MOTION=1` | No transitions: panels, tabs and dialogs appear at once |
 | `SOZO_NO_UPDATE_CHECK=1` | Does not ask GitHub for the latest release at startup |
 | `SOZO_NO_TELEMETRY=1` | Does not count the installation or the update |
+| `SOZO_NO_AGENTS=1` | AI CLIs cannot reach SozoIDE; `sozo --mcp` does not start |
 
 What it remembers lives in its settings folder: `~/Library/Application Support/SozoIDE` on macOS, `~/.config/sozoide` on Linux and `%APPDATA%\SozoIDE\config` on Windows. Deleting `keys.toml` or `sessions.toml` brings back the keys and the layouts SozoIDE came with.
 
 | File | Holds |
 | --- | --- |
-| `settings.toml` | Written with the defaults the first time: `autosave_seconds` (0 turns it off), `tab_width`, `insert_spaces`, `wrap`, `wrap_markdown`, `reduced_motion`, `check_updates`, `telemetry`, `format_on_save`, `query_timeout_seconds` (a Database query stops after it; 0 lets it run), `terminal_scrollback`, `high_contrast` (attributes only, like `NO_COLOR=1`); the `SOZO_*` variables still win, and a broken file is kept aside as `settings.toml.broken` |
+| `settings.toml` | Written with the defaults the first time: `autosave_seconds` (0 turns it off), `tab_width`, `insert_spaces`, `wrap`, `wrap_markdown`, `modal_editing` (the editor opens to read; `I` edits), `reduced_motion`, `check_updates`, `telemetry`, `format_on_save`, `query_timeout_seconds` (a Database query stops after it; 0 lets it run), `terminal_scrollback`, `high_contrast` (attributes only, like `NO_COLOR=1`); the `SOZO_*` variables still win, and a broken file is kept aside as `settings.toml.broken` |
+| `installed.toml` | What SozoIDE installed from Help's Tools tab (name, package manager, day), so that it only ever offers to uninstall that; only names, never a command |
 | `keys.toml` | Only the shortcuts you changed |
 | `sessions.toml` | For each folder: open folders and tabs, cursors, panels and their layout |
 | `connections.toml` | Database connections, without their passwords |
+| `mcp.toml` | The [MCP servers](#ai-agents-and-mcp) the Agents panel can start |
 | `update.toml` | The version you skipped, the last version that ran, the tools already offered, tmux on or off |
 
 In a project, an optional `.sozo.toml` at its root holds [your own build and run commands](#run).
@@ -467,10 +515,12 @@ Before sending changes, run:
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+cargo nextest run                          # or cargo test; CI runs cargo nextest run --profile ci
 cargo test --release --test first_start   # macOS and Linux: what only a release build does
 bash packaging/security-check.sh           # secrets, local files, workflows, cargo audit, npm audit
 ```
+
+The tests also run with [cargo-nextest](https://nexte.st), each in its own process and never retried (`.config/nextest.toml`): `cargo install --root target/tools --locked cargo-nextest@0.9.152`, then `PATH="$PWD/target/tools/bin:$PATH" cargo nextest run`. Drawn screens are checked against reviewed snapshots in `src/ui/tests/snapshots/` ([insta](https://insta.rs)): when a screen changes on purpose, review the new snapshot with `cargo insta review` before it goes in.
 
 `security-check.sh` uses `cargo-audit` when it is installed (`cargo install --root target/tools --locked cargo-audit`). The advisories that cannot be fixed yet are listed, each with its reason, in `.cargo/audit.toml`. CI runs the same commands on every pull request and every Monday.
 
@@ -514,16 +564,17 @@ tests/        CLI, end-to-end and interaction tests in a real PTY
 packaging/    native installers for Linux, macOS and Windows, and security-check.sh, the security gate of the hook and CI
 .cargo/       audit.toml: the advisories cargo audit may skip, and why
 site/         landing page (Astro), published to GitHub Pages; site/scripts captures its SozoIDE screens
-assets/       logo and the screens of this README
+assets/       logo, the screens of this README and syntaxes/, the grammars build.rs adds to the editor (PowerShell under its MIT licence)
+build.rs      joins those grammars to the editor's syntaxes when it builds
 .github/      CI, release and Pages workflows, and repository rulesets
-.githooks/    local pre-commit and pre-push hooks
+.githooks/    local pre-commit, pre-push and commit-msg hooks
 ```
 
 ## Contributing
 
 - Development happens on the `preview` branch. `main` only changes through pull requests with green CI.
 - Open pull requests against `preview`.
-- After cloning, turn on the local hooks: `git config core.hooksPath .githooks`. They refuse commits on `main`, and commits that add secrets, personal paths or local files.
+- After cloning, turn on the local hooks: `git config core.hooksPath .githooks`. They refuse commits on `main`, commits that add secrets, personal paths or local files, and commit messages with a link to an AI assistant's session (a `Co-Authored-By` line is fine).
 - Commit messages start with `create:`, `update:`, `fix:` or `docs:`, followed by a short summary in English.
 - Before a commit, run what the CI runs, in its order: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo test --release --test first_start`, `cargo test --features budgets --bin sozo budgets -- --test-threads=1`, `npm run build --prefix site`, `node site/scripts/check-site.mjs` and `bash packaging/security-check.sh`. The maintainer keeps these steps in a local script; they are all here.
 

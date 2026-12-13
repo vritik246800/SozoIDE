@@ -13,6 +13,10 @@ impl App {
             }
             return;
         }
+        // A diagram in the viewer takes the mouse over it (F49).
+        if self.diagram_view.is_some() && self.handle_diagram_mouse(mouse) {
+            return;
+        }
         let point = (mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Down(crossterm::event::MouseButton::Left) => {
@@ -175,10 +179,7 @@ impl App {
                         .find(|(_, area)| contains(*area, point))
                         .copied()
                     {
-                        match tab {
-                            HelpTab::Shortcuts => self.help_tab = tab,
-                            HelpTab::Dependencies => self.open_dependencies(),
-                        }
+                        self.open_help_tab(tab);
                         return;
                     }
                     if self.help_tab == HelpTab::Dependencies {
@@ -247,6 +248,8 @@ impl App {
                         Some(KeyCode::Char('u'))
                     } else if contains(regions.about_notes, point) {
                         Some(KeyCode::Char('n'))
+                    } else if contains(regions.about_report, point) {
+                        Some(KeyCode::Char('r'))
                     } else if contains(regions.dialog_next, point) {
                         Some(KeyCode::Enter)
                     } else if contains(regions.dialog_skip, point) {
@@ -388,10 +391,10 @@ impl App {
                         return;
                     };
                     if pane != self.active_pane()
-                        && let Some(split) = self.split
+                        && let Some(shown) = self.shown_tab(pane)
                     {
                         self.flush_active_file();
-                        self.select_tab(split.other);
+                        self.select_tab(shown);
                     }
                     let area = self.regions.pane_bodies[pane];
                     if let Some(index) = self.active_tab.filter(|index| {
@@ -408,6 +411,12 @@ impl App {
                         .is_some_and(|file| file.media.is_some())
                     {
                         self.turning = Some(point);
+                        return;
+                    }
+                    // The scroll bars on the borders (TODO 5.2.3).
+                    if let Some(index) = self.active_tab
+                        && self.scroll_bar_at(index, area, point)
+                    {
                         return;
                     }
                     if let Some(file) = self
@@ -428,6 +437,10 @@ impl App {
                             let heading = file.wiki_heading_at(row, column);
                             self.open_wiki_link(&target);
                             return self.go_to_heading(heading.as_deref());
+                        }
+                        // A drawn diagram opens in the viewer (F49).
+                        if mouse.modifiers.is_empty() && file.drawn_diagram_at(row).is_some() {
+                            return self.click_diagram(row, point);
                         }
                         // A task box ticks; a link or a note goes where it points.
                         if mouse.modifiers.is_empty() && file.toggle_task_at(row, column) {
@@ -590,22 +603,34 @@ impl App {
             MouseEventKind::Drag(crossterm::event::MouseButton::Left)
                 if self.drag.is_none() && self.tab_drag.is_some() =>
             {
-                let body = self.regions.editor_body;
                 let editor = !self.show_git && !self.show_database;
-                let pane = (0..2).find(|pane| contains(self.regions.pane_areas[*pane], point));
-                let several = self.open_files.len() > 1;
-                if let Some(drag) = &mut self.tab_drag {
-                    let from = self.open_files.get(drag.tab).map(|file| file.pane);
-                    drag.zone = match self.split {
-                        // Split: another pane takes the tab.
-                        Some(_) => pane
-                            .filter(|pane| editor && Some(*pane) != from)
-                            .map(DropZone::Pane),
-                        None => (editor && several && contains(body, point))
-                            .then(|| DropZone::at(body, point)),
+                let pane = (0..self.pane_count())
+                    .find(|pane| contains(self.regions.pane_areas[*pane], point))
+                    .filter(|_| editor);
+                // On a pane's text its edges split it; on its tab bar, its middle.
+                let zone = pane.map(|pane| {
+                    let body = self.regions.pane_bodies[pane];
+                    let zone = if contains(body, point) {
+                        DropZone::at(body, point)
+                    } else {
+                        DropZone::Center
                     };
+                    (pane, zone)
+                });
+                if let Some(drag) = self.tab_drag {
+                    let zone =
+                        zone.filter(|(pane, zone)| self.tab_drops_on(drag.tab, *pane, *zone));
+                    self.tab_drag = Some(TabDrag { zone, ..drag });
                 }
             }
+            MouseEventKind::Drag(crossterm::event::MouseButton::Left)
+                if self.drag.is_none()
+                    && self.pane_under(point).zip(self.pane_at(point)).is_some_and(
+                        |(pane, index)| {
+                            let area = self.regions.pane_bodies[pane];
+                            self.scroll_bar_at(index, area, point)
+                        },
+                    ) => {}
             MouseEventKind::Drag(crossterm::event::MouseButton::Left) => self.drag_divider(point),
             MouseEventKind::Up(crossterm::event::MouseButton::Left) => {
                 if self.scrubbing {
@@ -644,9 +669,9 @@ impl App {
                     self.copy_terminal_selection();
                 }
                 if let Some(drag) = self.tab_drag.take()
-                    && let Some(zone) = drag.zone
+                    && let Some((pane, zone)) = drag.zone
                 {
-                    self.drop_tab(drag, zone);
+                    self.drop_tab(drag, pane, zone);
                 }
             }
             MouseEventKind::Moved if self.entry_menu.is_some() => self.menu_mouse(point),
@@ -703,7 +728,9 @@ impl App {
             };
             return;
         }
-        if let Some(pane) = (0..2).find(|pane| contains(self.regions.tab_bars[*pane], point)) {
+        if let Some(pane) =
+            (0..MAX_PANES).find(|pane| contains(self.regions.tab_bars[*pane], point))
+        {
             self.scroll_tabs(pane, !up);
         } else if self.show_database && contains(self.database.regions.area, point) {
             self.database.scroll(point, up, sideways);
@@ -736,14 +763,24 @@ impl App {
                 .current_mut()
                 .wheel(up, cell, KeyModifiers::NONE);
         } else if let Some(index) = self.pane_at(point) {
-            // The wheel zooms a model; pictures and videos do not scroll.
+            // The wheel zooms a model and a picture that fits, and scrolls a zoomed one.
             if let Some(media) = &mut self.open_files[index].media {
-                media.wheel(up);
+                media.wheel(up, sideways);
+                return;
+            }
+            // A zoomed page of a PDF drawn whole scrolls both ways too (TODO 5.2.3).
+            let step = if up { -1.0 } else { 1.0 };
+            let arrow = if sideways { (step, 0.0) } else { (0.0, step) };
+            let zoomed = self.open_files[index]
+                .pdf
+                .as_ref()
+                .is_some_and(|pdf| pdf.zoom > 1.0);
+            if zoomed && self.open_files[index].zoom_page(None, Some(arrow), &mut self.picker) {
                 return;
             }
             let file = &self.open_files[index];
             // A page of text scrolls first and turns at its top or its end (F21).
-            let height = self.regions.pane_bodies[file.pane.min(1)]
+            let height = self.regions.pane_bodies[file.pane.min(MAX_PANES - 1)]
                 .height
                 .saturating_sub(2);
             let turns = file.image.is_some()
@@ -818,7 +855,7 @@ impl App {
         let Some(index) = self.active_tab else {
             return;
         };
-        let pane = self.open_files[index].pane.min(1);
+        let pane = self.open_files[index].pane.min(MAX_PANES - 1);
         let [_, progress, _] = video_areas(self.regions.pane_bodies[pane]);
         if let Some(media) = self.open_files[index].media.as_mut()
             && let Some(video) = media.video()
@@ -996,7 +1033,7 @@ impl App {
 
     /// The editor pane whose text is under `point`.
     pub(in crate::app) fn pane_under(&self, point: (u16, u16)) -> Option<usize> {
-        (0..2).find(|pane| contains(self.regions.pane_bodies[*pane], point))
+        (0..MAX_PANES).find(|pane| contains(self.regions.pane_bodies[*pane], point))
     }
 
     /// The file drawn under `point`, in either pane.

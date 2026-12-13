@@ -1,0 +1,66 @@
+%YAML 1.2
+---
+# Inno Setup scripts (TODO 1.1.2, Q105), written for SozoIDE: the sections are INI-like
+# lines of `Key=Value` and `Param: value; Param: value`, the preprocessor lines start with
+# `#`, and `[Code]` is Pascal (the Pascal syntax of two-face) until the next section.
+name: Inno Setup
+file_extensions:
+  - iss
+  - isl
+scope: source.inno
+contexts:
+  main:
+    - match: '^\s*(\[)\s*(?i:(code))\s*(\])\s*$'
+      captures:
+        1: punctuation.definition.section.inno
+        2: entity.name.section.group-title.inno
+        3: punctuation.definition.section.inno
+      embed: scope:source.pascal
+      escape: '^(?=\s*\[[A-Za-z]+\]\s*$)'
+    - include: lines
+
+  lines:
+    - match: '^\s*;.*$'
+      scope: comment.line.semicolon.inno
+    - match: '//.*$'
+      scope: comment.line.double-slash.inno
+    - match: '^\s*(#)\s*([A-Za-z]+)\b'
+      captures:
+        1: punctuation.definition.directive.inno
+        2: keyword.control.directive.inno
+    - match: '^\s*(\[)([^\]]*)(\])'
+      captures:
+        1: punctuation.definition.section.inno
+        2: entity.name.section.group-title.inno
+        3: punctuation.definition.section.inno
+    - match: '^\s*([A-Za-z][\w.]*)\s*(=)'
+      captures:
+        1: keyword.name.ini
+        2: punctuation.separator.key-value.inno
+    - match: '\b([A-Za-z]\w*)(:)(?=\s)'
+      captures:
+        1: variable.other.member.inno
+        2: punctuation.separator.key-value.inno
+    - match: '"'
+      scope: punctuation.definition.string.begin.inno
+      push: string
+    - match: '\{[^}\s"]*\}'
+      scope: constant.other.placeholder.inno
+    - match: '\b(?i:yes|no|true|false)\b'
+      scope: constant.language.inno
+    - match: '\b\d+(\.\d+)*\b'
+      scope: constant.numeric.inno
+    - match: ';'
+      scope: punctuation.separator.inno
+
+  string:
+    - meta_scope: string.quoted.double.inno
+    - match: '""'
+      scope: constant.character.escape.inno
+    - match: '\{[^}"]*\}'
+      scope: constant.other.placeholder.inno
+    - match: '"'
+      scope: punctuation.definition.string.end.inno
+      pop: true
+    - match: '$'
+      pop: true

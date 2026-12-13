@@ -1,5 +1,6 @@
 //! Drawing tests, one file per panel; what they share is here.
 
+mod agents;
 mod code;
 mod dialogs;
 mod domains;

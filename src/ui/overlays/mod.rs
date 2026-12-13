@@ -26,14 +26,21 @@ use super::{
 };
 
 mod about;
+mod agents;
+mod archive;
 mod code;
 mod editing;
 mod help;
+mod report;
 mod search;
+mod settings;
 mod setup;
+mod tools;
 mod update;
 
 pub(super) use about::{render_about, render_tutorial, render_whats_new};
+pub(super) use agents::{render_agents, render_consent};
+pub(super) use archive::render_archive;
 pub(super) use code::{
     render_actions, render_debug_confirm, render_debug_input, render_edit_preview, render_rename,
     render_signature,
@@ -43,8 +50,11 @@ pub(super) use editing::{
     render_replace_plan,
 };
 pub(super) use help::render_help;
+pub(super) use report::render_report;
 pub(super) use search::render_search;
+use settings::render_settings;
 pub(super) use setup::{render_choice, render_confirm, render_setup};
+use tools::{render_dependencies, render_tools};
 pub(super) use update::render_update;
 
 /// The splash prints line by line, its bar sweeps while SozoIDE starts, and then the IDE is

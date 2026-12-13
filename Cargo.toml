@@ -1,6 +1,6 @@
 [package]
 name = "SozoIDE"
-version = "0.9.0"
+version = "0.9.4"
 edition = "2024"
 authors = ["Vritik Valabdas"]
 description = "A terminal-native integrated development environment"
@@ -19,6 +19,11 @@ crossterm = "0.29"
 devicons = "0.6.13"
 directories = "6.0"
 gltf = "1.4"
+# Archives in the Explorer (F50, Q109): zip only stored and deflate, in pure Rust (zlib-rs, as
+# flate2 already builds); tar and .tar.gz by tar with the same flate2.
+flate2 = "=1.1.10"
+tar = { version = "=0.4.46", default-features = false }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 hayro = "0.8.0"
 pdf-extract = "0.12.1"
 glam = "0.34"
@@ -27,6 +32,10 @@ ignore = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "ico", "webp", "tiff", "tga", "pnm", "qoi", "hdr"] }
 # SVG drawn into pixels (TODO 5.1.5, Q95): no text fonts, no network, no files it points to.
 resvg = { version = "=0.49.0", default-features = false }
+# The MCP layer (F55, Q114): `sozo --mcp` is a server over stdio and the app a client of the
+# servers of `mcp.toml`. Only the server and client over pipes: no HTTP, SSE or OAuth features,
+# so nothing listens on or talks to the network (`packaging/security-check.sh` checks it).
+rmcp = { version = "=3.12.1", default-features = false, features = ["server", "client"] }
 # The real vault on macOS (Keychain) and Windows (Credential Manager); on Linux the Secret
 # Service when it runs, else the kernel keyutils (Q04).
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "linux-native-async-persistent", "async-secret-service", "tokio", "crypto-rust"] }
@@ -49,14 +58,15 @@ tokio-postgres = { version = "0.7.18", default-features = false, features = ["ru
 tokio-postgres-rustls = { version = "0.14.0", default-features = false, features = ["ring"] }
 webpki-roots = "1"
 syntect = { version = "5.3", default-features = false, features = ["parsing", "dump-load", "default-syntaxes", "regex-fancy"] }
-tokio = { version = "1.48", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio = { version = "1.48", features = ["rt-multi-thread", "macros", "time", "sync", "io-util", "io-std", "net", "process"] }
 toml = "1.2"
 # Delete in the Explorer goes to the system's Trash, Recycle Bin or freedesktop trash (Q95).
 trash = { version = "5.3", default-features = false, features = ["coinit_apartmentthreaded", "freedesktop"] }
 tui-term = "0.3.4"
 # Columns of characters on screen, for wrapped lines (already in the tree by ratatui).
 unicode-width = "0.2"
-two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
+# Random tokens of the MCP bridge (TODO 7.1.5), from the system's source; already in the tree.
+uuid = { version = "1", features = ["v4"] }
 vt100 = "0.16.2"
 wait-timeout = "0.2"
 
@@ -68,12 +78,29 @@ databases = []
 # The times a person feels, measured alone (TODO 6.1.4): `cargo test --features budgets --bin sozo budgets`.
 budgets = []
 
+# The grammars of assets/syntaxes/ joined to two-face's set at build time (TODO 1.1.2, Q105):
+# the same versions as above; `yaml-load` and `dump-create` stay out of the binary.
+[build-dependencies]
+syntect = { version = "5.3", default-features = false, features = ["parsing", "yaml-load", "dump-create", "regex-fancy"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
+
+[target.'cfg(windows)'.dependencies]
+# The program that opened `sozo` (cmd, pwsh or powershell), for the shell of its terminals
+# (F04, Q110): only the process list, on Windows only.
+sysinfo = { version = "=0.40.5", default-features = false, features = ["system"] }
+
 [dev-dependencies]
 # Only to check the copied glyphs: it reads its table from the build machine at runtime (E10).
 nerd_fonts = "0.1.9"
 tempfile = "3.23"
 # Property tests of the parsers (TODO 6.1.3, Q95): any input, never a panic.
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+# Snapshots of drawn screens, reviewed with `cargo insta review` (Q117).
+insta = { version = "=1.49.0", default-features = false }
+# The `sozo` program run with its arguments, its output and exit code checked (Q117).
+assert_cmd = "=2.2.2"
+# Line by line conversations with the CLI in a real terminal (Q117).
+expectrl = "=0.9.0"
 
 [profile.release]
 lto = "thin"

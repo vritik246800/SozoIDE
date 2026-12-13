@@ -1,4 +1,5 @@
-//! Help: the shortcuts by section, the user's own keys (F29) and the Dependencies tab (F33).
+//! Help: the shortcuts by section, the user's own keys (F29) and the tabs Settings (F52),
+//! Dependencies (F33) and Tools (F51), these drawn in `settings.rs` and `tools.rs`.
 
 use super::*;
 
@@ -41,6 +42,11 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
     panels.extend([
         bound(Action::SourceControl),
         bound(Action::Database),
+        bound(Action::Agents),
+        (
+            Fixed("Space / S / Del"),
+            "Agents on or off for the folder / stop / forget a note (Alt+A)",
+        ),
         (Fixed("Drag a divider"), "Resize the panels"),
         (Fixed("Mouse wheel"), "Scroll a panel or terminal history"),
         (
@@ -113,9 +119,12 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
                 (Fixed("Enter"), "Open a file or a folder"),
                 (
                     Fixed("Right-click"),
-                    "New, duplicate, rename, delete, copy path, reveal (Explorer)",
+                    "New, rename, delete, extract, compress, copy path (Explorer)",
                 ),
-                (Fixed("Ctrl+X/C/V"), "Cut, copy, paste (Explorer)"),
+                (
+                    Fixed("Ctrl+X/C/V"),
+                    "Cut, copy, paste the marked (Explorer)",
+                ),
                 (Fixed("Left / Right"), "Close or open a folder (Explorer)"),
                 (
                     Fixed("F2, N"),
@@ -140,14 +149,16 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
                     Fixed("Wheel on the tabs"),
                     "Scroll the tabs, or click < and >",
                 ),
-                (Fixed("Drag a tab"), "To an editor edge: split the editor"),
-                (Fixed(""), "To the other pane: move it there"),
+                (Fixed("Drag a tab"), "To a pane's edge: split that pane"),
+                (Fixed(""), "To the middle of another pane: move it there"),
             ],
         },
         HelpSection {
             title: "Editing",
             color: Color::Green,
             keys: vec![
+                bound(Action::EditMode),
+                (Fixed("Esc (editor)"), "Back to reading (VIEW)"),
                 (Fixed("Type or paste"), "Edit the file; it saves by itself"),
                 (
                     Fixed(if mac {
@@ -204,6 +215,19 @@ fn help_sections(os: &str) -> Vec<HelpSection> {
                 ),
                 (Fixed("Shift+wheel"), "Scroll sideways (editor, Explorer)"),
                 (Fixed("Autosave"), "After 2 idle seconds or a focus change"),
+            ],
+        },
+        HelpSection {
+            title: "Diagrams",
+            color: Color::Cyan,
+            keys: vec![
+                (Fixed("Click a diagram"), "Look at it closely"),
+                (Fixed("Wheel / + / -"), "Zoom"),
+                (Fixed("Drag / arrows"), "Move it"),
+                (Fixed("F"), "Show all"),
+                (Fixed("0"), "Real size"),
+                (Fixed("Esc"), "Back to the document"),
+                (Fixed("Double click"), "Its code, or the drawing again"),
             ],
         },
         HelpSection {
@@ -618,12 +642,9 @@ pub(in crate::ui) fn render_help(frame: &mut Frame, app: &mut App, area: Rect) {
                 Constraint::Length(1),
             ])
             .areas(inner);
-            // Shortcuts and Dependencies, like the tabs of Source Control (F33).
+            // The four tabs, like the tabs of Source Control (F33).
             let mut x = bar.x + 1;
-            for (each, label) in [
-                (HelpTab::Shortcuts, " Shortcuts "),
-                (HelpTab::Dependencies, " Dependencies "),
-            ] {
+            for (each, label) in HelpTab::ALL.map(|tab| (tab, tab.label())) {
                 let style = if each == tab {
                     Style::default()
                         .fg(ACTIVE)
@@ -646,6 +667,24 @@ pub(in crate::ui) fn render_help(frame: &mut Frame, app: &mut App, area: Rect) {
                 body.width.saturating_sub(1),
                 body.height,
             );
+            let other = match tab {
+                HelpTab::Settings => {
+                    render_settings(frame, app.tabs.settings.as_ref(), body);
+                    " Up/Down: choose   Space/Enter: change   +/-: numbers   Esc: close"
+                }
+                HelpTab::Tools => {
+                    render_tools(frame, app.tabs.tools.as_ref(), body);
+                    " Space mark  A all  / filter  G S  I install  U update  D uninstall  R"
+                }
+                _ => "",
+            };
+            if !other.is_empty() {
+                frame.render_widget(
+                    Paragraph::new(other).style(Style::default().fg(MUTED)),
+                    hint,
+                );
+                return;
+            }
             if tab == HelpTab::Dependencies {
                 render_dependencies(frame, dependencies.as_ref(), body, &mut rows);
                 frame.render_widget(
@@ -729,11 +768,11 @@ pub(in crate::ui) fn render_help(frame: &mut Frame, app: &mut App, area: Rect) {
 
 /// The Dependencies tab as the dialog draws it: the summary, the rows (component, kind,
 /// installed, status and its colour, action) and the chosen one.
-struct DependencyTable {
-    summary: Line<'static>,
-    rows: Vec<[String; 4]>,
-    status: Vec<(String, Color)>,
-    selected: usize,
+pub(super) struct DependencyTable {
+    pub(super) summary: Line<'static>,
+    pub(super) rows: Vec<[String; 4]>,
+    pub(super) status: Vec<(String, Color)>,
+    pub(super) selected: usize,
 }
 
 fn dependency_table(
@@ -827,61 +866,6 @@ fn dependency_table(
         status,
         selected: dependencies.selected,
     }
-}
-
-/// The summary, the header and the rows of the Dependencies tab in `area`; where each row is.
-fn render_dependencies(
-    frame: &mut Frame,
-    table: Option<&DependencyTable>,
-    area: Rect,
-    places: &mut Vec<(usize, Rect)>,
-) {
-    let Some(table) = table else {
-        return;
-    };
-    let width = usize::from(area.width);
-    let cut = |text: &str, room: usize| {
-        let text = text
-            .chars()
-            .take(room.saturating_sub(1))
-            .collect::<String>();
-        format!("{text:<room$}")
-    };
-    let (name, kind, status, action) = (28, 16, 18, 8);
-    let installed = width.saturating_sub(name + kind + status + action);
-    let mut lines = vec![
-        table.summary.clone(),
-        Line::from(Span::styled(
-            format!(
-                "{}{}{}{}{}",
-                cut("Component", name),
-                cut("Kind", kind),
-                cut("Installed", installed),
-                cut("Status", status),
-                cut("Action", action)
-            ),
-            Style::default().fg(MUTED).add_modifier(Modifier::BOLD),
-        )),
-    ];
-    let room = usize::from(area.height).saturating_sub(lines.len());
-    let first = (table.selected + 1).saturating_sub(room);
-    for (index, row) in table.rows.iter().enumerate().skip(first).take(room) {
-        let (text, colour) = &table.status[index];
-        let mut line = Line::from(vec![
-            Span::styled(cut(&row[0], name), Style::default().fg(TEXT)),
-            Span::styled(cut(&row[1], kind), Style::default().fg(MUTED)),
-            Span::styled(cut(&row[2], installed), Style::default().fg(TEXT)),
-            Span::styled(cut(text, status), Style::default().fg(*colour)),
-            Span::styled(cut(&row[3], action), Style::default().fg(ACTIVE)),
-        ]);
-        if index == table.selected {
-            line = line.style(Style::default().add_modifier(Modifier::REVERSED));
-        }
-        let y = area.y + lines.len() as u16;
-        places.push((index, Rect::new(area.x, y, area.width, 1)));
-        lines.push(line);
-    }
-    frame.render_widget(Paragraph::new(lines), area);
 }
 
 fn os_name(os: &str) -> &'static str {
@@ -983,7 +967,7 @@ mod tests {
                 .starts_with("│ Ctrl+Q"),
             "{line}"
         );
-        assert_eq!(places.len(), 69, "68 commands and Database twice");
+        assert_eq!(places.len(), 71, "70 commands and Database twice");
         // `/` narrows Help to the rows with the text (TODO 2.3.5); nothing matches, nothing.
         let mut narrowed = KeyEditor {
             filter: Some("redo".into()),
