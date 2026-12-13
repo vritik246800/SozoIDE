@@ -4,7 +4,8 @@
 import { gsap } from 'gsap';
 import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { GLYPHS, ROWS, root, sweepBar } from './terminal';
+import { introDone } from './intro';
+import { GLYPHS, ROWS, motion, root, scramble, sweepBar } from './terminal';
 
 gsap.registerPlugin(ScrollTrigger, ScrambleTextPlugin);
 
@@ -50,14 +51,16 @@ function boot() {
 
 gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
   const words = gsap.utils.toArray<HTMLElement>('.hero .word');
+  // The hero waits for the intro (intro.ts) to lift.
   const hero = gsap
-    .timeline({ defaults: { ease: 'expo.out' } })
+    .timeline({ defaults: { ease: 'expo.out' }, paused: true })
     .from(words, { y: '0.4em', autoAlpha: 0, duration: 0.7, stagger: 0.05 }, 0)
     .to(words, { ...decode, stagger: 0.05 }, 0)
-    .from(['.tagline', '.lede', '.actions', '.note'], { y: 16, autoAlpha: 0, duration: 0.7, stagger: 0.1 }, 0.25)
+    .from(['.lede', '.actions', '.facts li'], { y: 16, autoAlpha: 0, duration: 0.7, stagger: 0.06 }, 0.25)
     .from('.window', { y: 16, autoAlpha: 0, duration: 0.8 }, 0.45)
     .add(boot(), 0.45)
-    .from(['.try', ...gsap.utils.toArray('.theme-list button')], { y: 16, autoAlpha: 0, duration: 0.6, stagger: 0.06 }, 2.6);
+    .from('.try', { y: 16, autoAlpha: 0, duration: 0.6 }, 2.6);
+  introDone.then(() => hero.play());
   // "Press any key to continue": a click on the screen or a key of the demo ends the intro.
   const skip = () => {
     if (hero.progress() < 1) hero.progress(1, false);
@@ -74,6 +77,7 @@ gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
       gsap.to(batch, { autoAlpha: 1, y: 0, duration: 0.7, ease: 'expo.out', stagger: 0.09 });
       batch.forEach((block, index) => {
         if (block.matches('h2')) gsap.to(block, { ...decode, delay: index * 0.09 });
+        if (block.matches('.pillar')) gsap.to(block.querySelector('h3'), { ...decode, delay: index * 0.09 + 0.1 });
         // The keys of each tool are pressed one combination at a time, after the row arrives.
         block.querySelectorAll('.combo').forEach((combo, key) => {
           gsap.delayedCall(index * 0.09 + 0.25 + key * 0.4, () => combo.classList.add('down'));
@@ -93,6 +97,45 @@ gsap.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
     );
   });
 });
+
+/**
+ * The rules between sections are lines of characters: with motion they are typed from the left
+ * behind a head of ASCII as they come into view; without, they are there at once.
+ */
+const RULE = '─';
+document.querySelectorAll<HTMLElement>('.rule').forEach((rule) => {
+  const probe = document.createElement('span');
+  probe.textContent = RULE.repeat(10);
+  rule.append(probe);
+  const count = Math.ceil(rule.clientWidth / (probe.getBoundingClientRect().width / 10 || 8));
+  probe.remove();
+  const line = RULE.repeat(count);
+  if (!motion.matches) {
+    rule.textContent = line;
+    return;
+  }
+  rule.textContent = ' ';
+  const progress = { value: 0 };
+  gsap.to(progress, {
+    value: 1,
+    duration: 1.1,
+    ease: 'power2.out',
+    scrollTrigger: { trigger: rule, start: 'top 92%', once: true },
+    onUpdate: () => {
+      const head = Math.round(progress.value * count);
+      const noise = Array.from({ length: Math.min(8, count - head) }, () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)]).join('');
+      rule.innerHTML = `${line.slice(0, head)}<span class="head">${noise}</span>`;
+    },
+    onComplete: () => {
+      rule.textContent = line;
+    },
+  });
+});
+
+// Links and buttons that hold only text decode from ASCII under the pointer.
+document.querySelectorAll<HTMLElement>('[data-scramble], .platform .button, .live').forEach((element) =>
+  element.addEventListener('pointerenter', () => scramble(element, 360)),
+);
 
 // The page hid its moving parts until this script ran (data-motion="wait" in the head).
 root.dataset.motion = 'on';

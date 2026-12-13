@@ -95,6 +95,8 @@ if (!chrome) {
 // opens only this site, served from this machine (ERRORS.md E86).
 const sandbox = process.env.CI && process.platform === 'linux' ? ['--no-sandbox'] : [];
 const browser = spawn(chrome, ['--headless=new', ...sandbox, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${resolve(dist, '../.chrome-check')}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+// A check that throws still closes its Chrome, or the next run finds the profile locked.
+process.on('exit', () => browser.kill());
 const endpoint = await new Promise((done, failed) => {
   let text = '';
   browser.stderr.on('data', (chunk) => {
@@ -148,6 +150,71 @@ for (const width of [320, 390, 1440]) {
     }
   }
 }
+// --- The intro and the demo (TODO S.6) ---------------------------------------------------------
+// Each answer within 5 s: a page whose script never ends fails here instead of hanging the check.
+const evaluate = async (expression) => {
+  const answer = await Promise.race([
+    send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId),
+    new Promise((done) => setTimeout(() => done(null), 5000)),
+  ]);
+  if (!answer) throw new Error(`The page did not answer: ${expression}`);
+  if (answer.error || answer.result.exceptionDetails) throw new Error(`${expression}: ${JSON.stringify(answer.error ?? answer.result.exceptionDetails).slice(0, 400)}`);
+  return answer.result.result?.value;
+};
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const load = async () => {
+  await send('Page.navigate', { url: `${origin}${base}/` }, sessionId);
+  await wait(400);
+};
+const intro = `({ cover: !!document.querySelector('[data-intro-cover]'), mark: document.documentElement.dataset.intro ?? null })`;
+await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
+await evaluate('sessionStorage.clear()');
+await load();
+let seen = await evaluate(intro);
+if (!seen.cover || seen.mark !== 'run') fail(`the intro does not play on the first visit: ${JSON.stringify(seen)}`);
+await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, sessionId);
+await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, sessionId);
+await wait(1600);
+seen = await evaluate(intro);
+if (seen.cover || seen.mark) fail(`a key does not end the intro: ${JSON.stringify(seen)}`);
+// Left alone, it ends by itself.
+await evaluate('sessionStorage.clear()');
+await load();
+await wait(3600);
+seen = await evaluate(intro);
+if (seen.cover || seen.mark) fail(`the intro does not end by itself: ${JSON.stringify(seen)}`);
+await load();
+seen = await evaluate(intro);
+if (seen.cover || seen.mark) fail(`the intro plays twice in one visit: ${JSON.stringify(seen)}`);
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }, sessionId);
+await evaluate('sessionStorage.clear()');
+await load();
+seen = await evaluate(intro);
+if (seen.cover || seen.mark) fail(`the intro plays with reduced motion: ${JSON.stringify(seen)}`);
+
+// The demo with reduced motion swaps at once: each key leaves its screen and says so.
+const status = `document.querySelector('[data-demo-status]').textContent`;
+const key = (init) =>
+  evaluate(`document.querySelector('[data-demo]').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} })), ${status}`);
+const shows = (name) => `(() => { const shown = [...document.querySelectorAll('.stage > [data-screen]')].filter((screen) => !screen.hidden).map((screen) => screen.dataset.screen); return shown.length === 1 && shown[0] === '${name}'; })()`;
+for (const [init, screen, words] of [
+  [{ key: 'r', ctrlKey: true }, 'run', 'running the orbit project'],
+  [{ key: 'Escape' }, 'editor', 'the editor'],
+  [{ key: ' ', code: 'Space', ctrlKey: true }, 'intellisense', 'suggestions'],
+  [{ key: 'Escape' }, 'editor', 'the editor'],
+  [{ key: 'F10', shiftKey: true }, 'menu', 'right-click menu'],
+  [{ key: 'g', ctrlKey: true }, 'menu', 'right-click menu'],
+  [{ key: 'Escape' }, 'editor', 'the editor'],
+]) {
+  const said = await key(init);
+  if (!said.includes(words) || !(await evaluate(shows(screen)))) fail(`the demo after ${JSON.stringify(init)} says «${said}», not ${screen}`);
+}
+await evaluate(`document.querySelector('[data-demo-open="git-graph"]').click()`);
+const opened = await evaluate(status);
+if (!opened.includes('Commit Graph') || !(await evaluate(shows('git-graph')))) fail(`«Try it live» of the timeline says «${opened}»`);
+await evaluate(`document.querySelector('[data-demo-open="editor"]').click()`);
+if (!(await evaluate(shows('editor')))) fail('«Try it live» of the editor does not go back to it');
+
 socket.close();
 browser.kill();
 server.close();

@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import '@fontsource-variable/martian-mono/wdth.css';
+import Logo from '../components/Logo.astro';
 import Screen from '../components/Screen.astro';
 import screens from '../data/screens.json';
-import { csp, demoKeys, features, panels, themeCss, themes, tour } from '../data/content';
+import { csp, demoKeys, facts, features, panels, pillars, themeCss, themes, tour } from '../data/content';
 import '../styles/site.css';
 
 // The ASCII art, the author and the version come from the app itself, so the site never drifts
@@ -65,7 +66,7 @@ const asset = (path: string) => `${base.replace(/\/$/, '')}/${path}`;
 
 
 // The title rises word by word (Docs/development/DESIGN.md §2.5); the last two words take the accent.
-const title = 'Code Without Leaving the Terminal'
+const title = 'The whole IDE, inside your terminal.'
   .split(' ')
   .map((text, index, words) => ({ text, accent: index >= words.length - 2 }));
 
@@ -75,10 +76,10 @@ const title = 'Code Without Leaving the Terminal'
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SozoIDE — Never Leave the Terminal</title>
-    <meta name="description" content="SozoIDE puts an editor, two terminals, Git and a SQL client in one terminal window. Free and open source for Windows, macOS and Linux." />
-    <meta property="og:title" content="SozoIDE — Never Leave the Terminal" />
-    <meta property="og:description" content="An editor, two terminals, Git and a SQL client in one terminal window." />
+    <title>SozoIDE — The whole IDE, inside your terminal</title>
+    <meta name="description" content="Editor, terminals, Git and a SQL client in one fast Rust binary. Run sozo . in any folder. Free and open source for Windows, macOS and Linux." />
+    <meta property="og:title" content="SozoIDE — The whole IDE, inside your terminal" />
+    <meta property="og:description" content="Editor, terminals, Git and a SQL client in one fast Rust binary. Free and open source." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={new URL(base, Astro.site)} />
     <meta http-equiv="Content-Security-Policy" content={csp} />
@@ -94,38 +95,47 @@ const title = 'Code Without Leaving the Terminal'
     <script is:inline src={asset('early.js')}></script>
   </head>
   <body>
+    <div class="intro" data-intro-cover aria-hidden="true">
+      <div class="intro-veil"></div>
+      <Logo class="intro-flower" />
+      <p class="intro-word" data-intro-word>SozoIDE</p>
+      <canvas class="intro-ascii"></canvas>
+    </div>
+
     <header class="top">
-      <a class="brand" href={base}>SozoIDE</a>
+      <a class="brand" href={base}><Logo class="brand-mark" />SozoIDE</a>
       <nav aria-label="Main">
-        <a href="#features">Features</a>
-        <a href="#download">Download</a>
-        <a href={asset('install/')}>Install</a>
-        <a href={asset('notes/')}>What's new</a>
-        <a href={asset('shortcuts/')}>Keys</a>
+        <a href="#demo" data-scramble>Demo</a>
+        <a href="#features" data-scramble>Features</a>
+        <a href="#download" data-scramble>Download</a>
+        <a href={asset('notes/')} data-scramble>What's new</a>
+        <a href={asset('shortcuts/')} data-scramble>Keys</a>
       </nav>
     </header>
 
     <main>
       <section class="hero" aria-labelledby="title">
+        <canvas class="trail" aria-hidden="true"></canvas>
         <h1 id="title" aria-label={title.map(({ text }) => text).join(' ')}>
           {title.map(({ text, accent }, index) => (
             <Fragment>{index > 0 && ' '}<span class:list={['word', { accent }]} aria-hidden="true">{text}</span></Fragment>
           ))}
         </h1>
-        <p class="tagline"><strong>SozoIDE — Never Leave the Terminal.</strong> Smart coding. Zero unnecessary distractions.</p>
         <p class="lede">
-          SozoIDE is a terminal-native IDE written in Rust. Run <code>sozo .</code> in any folder to
-          get an editor, two terminals, a Git browser and a SQL client side by side.
+          Editor, terminals, Git and a SQL client in one fast Rust binary. Type <code>sozo .</code> in any folder and start coding.
         </p>
         <div class="actions">
           <a class="button" href={latest} data-download={download('')}>
             Download<span class="for" data-for="macos"> for macOS</span><span class="for" data-for="windows"> for Windows</span><span class="for" data-for="linux"> for Linux</span>
           </a>
+          <a class="ghost" href="#demo" data-scramble>Try it live</a>
         </div>
-        <p class="note">Free and open source under Apache-2.0, for Windows, macOS and Linux.</p>
+        <ul class="facts" aria-label="At a glance">
+          {facts.map((fact) => <li>{fact}</li>)}
+        </ul>
 
-        <div class="demo" data-demo>
-          <figure class="window" tabindex="0" aria-label="SozoIDE in a terminal, from real captures. Focus it and press Ctrl+G, Ctrl+D, Ctrl+P, F1 or Esc, or use the keys below it.">
+        <div class="demo" id="demo" data-demo>
+          <figure class="window" tabindex="0" aria-label="SozoIDE in a terminal, from real captures. Focus it and press Ctrl+G, Ctrl+D, Ctrl+P, Ctrl+R, Ctrl+Space, Shift+F10, F1 or Esc, right-click it, or use the keys below it.">
             <p class="boot" aria-hidden="true">orbit $ <span class="typed">sozo .</span><span class="cursor">█</span></p>
             <div class="stage">
               <Screen name="editor" runs={screens.screens.editor} />
@@ -142,7 +152,7 @@ const title = 'Code Without Leaving the Terminal'
             <figcaption class="visually-hidden" aria-live="polite" data-demo-status>SozoIDE showing the editor with src/lib.rs and cargo test in the bottom terminal.</figcaption>
           </figure>
           <div class="try" role="group" aria-label="Try the keys of SozoIDE">
-            <span class="try-label">Try it</span>
+            <span class="try-label">Click the screen and press a key, or</span>
             {demoKeys.map(({ key, keys, label, toggle }) => (
               <button type="button" data-demo-key={key} aria-pressed={toggle ? 'false' : undefined}>
                 {keys.map((name) => <kbd>{name}</kbd>)}<span>{label}</span>
@@ -150,26 +160,27 @@ const title = 'Code Without Leaving the Terminal'
             ))}
           </div>
         </div>
-
-        <fieldset class="themes">
-          <legend>SozoIDE has no colors of its own: it draws with the 16 colors of your terminal theme. Try another theme on this page.</legend>
-          <div class="theme-list">
-            {themes.map((theme, index) => (
-              <button type="button" data-theme-option={theme.id} aria-pressed="false" style={`--i:${index}`}>
-                <span class="swatch" aria-hidden="true">
-                  {theme.ansi.map((color) => <i style={`background:${color}`}></i>)}
-                </span>
-                <span class="theme-name">{theme.name}</span>
-                <span class="theme-from">{theme.from}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
       </section>
 
+      <div class="rule" aria-hidden="true"></div>
+
+      <section id="why" aria-labelledby="why-title">
+        <h2 id="why-title" class="reveal" aria-label="Why SozoIDE">Why SozoIDE</h2>
+        <ul class="pillars">
+          {pillars.map(({ title, text }) => (
+            <li class="pillar reveal">
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <div class="rule" aria-hidden="true"></div>
+
       <section id="features" aria-labelledby="features-title">
-        <h2 id="features-title" class="reveal" aria-label="One key for each tool">One key for each tool</h2>
-        <p class="section-lede reveal">Real screens of SozoIDE: scroll sideways and open one to see it whole.</p>
+        <h2 id="features-title" class="reveal" aria-label="Every tool, one key away">Every tool, one key away</h2>
+        <p class="section-lede reveal">Real screens. Open one, or try it live above.</p>
         <div class="tour reveal">
           <button type="button" class="tour-arrow" data-tour-step="-1" aria-label="Previous screens">‹</button>
           <ul class="gallery" data-gallery>
@@ -180,6 +191,7 @@ const title = 'Code Without Leaving the Terminal'
                   <span class="shot-title">{title}</span>
                   <span class="shot-text">{text}</span>
                 </button>
+                <button type="button" class="live" data-demo-open={name}>Try it live</button>
               </li>
             ))}
           </ul>
@@ -213,37 +225,50 @@ const title = 'Code Without Leaving the Terminal'
         </dl>
       </section>
 
+      <div class="rule" aria-hidden="true"></div>
+
+      <section id="themes" aria-labelledby="themes-title">
+        <h2 id="themes-title" class="reveal" aria-label="Your terminal, your colors">Your terminal, your colors</h2>
+        <fieldset class="themes reveal">
+          <legend data-theme-legend>SozoIDE has no colors of its own: it draws with the 16 colors of your terminal theme. Try another one.</legend>
+          <div class="theme-list">
+            {themes.map((theme, index) => (
+              <button type="button" data-theme-option={theme.id} aria-pressed="false" style={`--i:${index}`}>
+                <span class="swatch" aria-hidden="true">
+                  {theme.ansi.map((color) => <i style={`background:${color}`}></i>)}
+                </span>
+                <span class="theme-name">{theme.name}</span>
+                <span class="theme-from">{theme.from}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      </section>
+
+      <div class="rule" aria-hidden="true"></div>
+
       <section id="download" aria-labelledby="download-title">
-        <h2 id="download-title" class="reveal" aria-label="Download">Download</h2>
-        <p class="section-lede reveal">
-          Installers for the latest release. Each one gives you the <code>sozo</code> command;
-          then open a terminal in any project and run <code>sozo .</code>
-        </p>
-        <p class="section-lede reveal">
-          On its first start, and once after each update, SozoIDE counts itself anonymously: GitHub's
-          download counter learns the system, the architecture and the version, nothing else.
-          Set <code>SOZO_NO_TELEMETRY=1</code> to turn it off.
-        </p>
+        <h2 id="download-title" class="reveal" aria-label="Get SozoIDE">Get SozoIDE</h2>
+        <p class="section-lede reveal">Each installer adds the <code>sozo</code> command. Then run <code>sozo .</code> in any project.</p>
         <div class="platforms">
           <article class="platform reveal" data-platform="macos">
             <h3>macOS <span class="yours">This device</span></h3>
             <p class="file">SozoIDE-macos-arm64.dmg</p>
-            <p>For Apple silicon Macs. Open it, drag SozoIDE to Applications and open the app: it offers to install the <code>sozo</code> command.</p>
-            <p class="caveat">The app is not notarized yet. If macOS does not open it, go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p>
+            <p>Apple silicon. Drag SozoIDE to Applications and open it: it offers to install <code>sozo</code>.</p>
+            <p class="caveat">Not notarized yet: if macOS blocks it, choose Open Anyway in Privacy &amp; Security.</p>
             <a class="button" href={download('macos-arm64.dmg')}>Download the .dmg</a>
           </article>
           <article class="platform reveal" data-platform="windows">
             <h3>Windows <span class="yours">This device</span></h3>
             <p class="file">SozoIDE-windows-x86_64.msi or -arm64.msi</p>
-            <p>A setup wizard that installs for your user only, without administrator rights, and adds <code>sozo</code> to your PATH.</p>
-            <p class="caveat">The installer is not signed yet. If SmartScreen appears, choose More info, then Run anyway.</p>
-            <p class="links">Also for ARM64 PCs: <a href={download('windows-arm64.msi')}>SozoIDE-windows-arm64.msi</a></p>
+            <p>Installs for your user, no administrator rights, and adds <code>sozo</code> to your PATH.</p>
+            <p class="caveat">Not signed yet: if SmartScreen appears, choose More info, then Run anyway.</p>
+            <p class="links">ARM64 PCs: <a href={download('windows-arm64.msi')}>SozoIDE-windows-arm64.msi</a></p>
             <a class="button" href={download('windows-x86_64.msi')}>Download the .msi</a>
           </article>
           <article class="platform reveal" data-platform="linux">
             <h3>Linux <span class="yours">This device</span></h3>
             <p class="file">.deb, .rpm and .tar.gz for x86_64 and ARM64</p>
-            <p>Open the .deb or .rpm in your software installer, or install it from a terminal. Either way you get <code>sozo</code> in <code>/usr/bin</code>.</p>
             <pre><code>sudo apt install ./SozoIDE-linux-*.deb
 sudo dnf install ./SozoIDE-linux-*.rpm</code></pre>
             <p class="links">
@@ -253,15 +278,16 @@ sudo dnf install ./SozoIDE-linux-*.rpm</code></pre>
             <a class="button" href={download('linux-x86_64.deb')}>Download the .deb</a>
           </article>
         </div>
-        <p class="checksums reveal">Every release lists the SHA-256 of each file in <code>SHA256SUMS.txt</code>.</p>
+        <p class="checksums reveal">
+          SHA-256 of every file in <code>SHA256SUMS.txt</code>. <a href={asset('install/')}>Install guide</a>.
+          On its first start and after each update, SozoIDE counts itself anonymously through GitHub's download counter (system, architecture and version, nothing else); <code>SOZO_NO_TELEMETRY=1</code> turns it off.
+        </p>
       </section>
 
       <section id="source" aria-labelledby="source-title">
-        <h2 id="source-title" class="reveal" aria-label="Build from source">Build from source</h2>
-        <p class="section-lede reveal">You need Rust stable and Git.</p>
+        <h2 id="source-title" class="reveal" aria-label="Or build it">Or build it</h2>
         <pre class="reveal"><code>git clone https://github.com/vritik246800/SozoIDE.git
-cd SozoIDE
-cargo build --release
+cd SozoIDE && cargo build --release
 ./target/release/sozo .</code></pre>
       </section>
     </main>
@@ -275,7 +301,8 @@ cargo build --release
     <canvas class="wave" aria-hidden="true" hidden></canvas>
 
     <script>
-      import { starField } from '../scripts/ascii';
+      import { pointerTrail, starField } from '../scripts/ascii';
+      import '../scripts/intro';
       import '../scripts/demo';
       import '../scripts/motion';
       import '../scripts/theme';
@@ -329,8 +356,18 @@ cargo build --release
         if (event.target === popout) popout.close();
       });
 
+      // A card of the tour opens its screen in the demo of the hero (src/scripts/demo.ts).
+      document.querySelectorAll<HTMLButtonElement>('[data-demo-open]').forEach((button) =>
+        button.addEventListener('click', () =>
+          document.dispatchEvent(new CustomEvent('demo:open', { detail: button.dataset.demoOpen })),
+        ),
+      );
+
       const stars = document.querySelector<HTMLCanvasElement>('canvas.stars');
       if (stars) starField(stars);
+      const trail = document.querySelector<HTMLCanvasElement>('canvas.trail');
+      const hero = document.querySelector<HTMLElement>('.hero');
+      if (trail && hero) pointerTrail(trail, hero);
     </script>
 
   </body>

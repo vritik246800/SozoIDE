@@ -3,6 +3,7 @@
 // back to it, and their content.
 import '@fontsource-variable/martian-mono/wdth.css';
 import '../styles/site.css';
+import Logo from '../components/Logo.astro';
 import { csp, themeCss } from '../data/content';
 
 interface Props {
@@ -29,7 +30,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site).toString();
   </head>
   <body>
     <header class="top">
-      <a class="brand" href={base}>SozoIDE</a>
+      <a class="brand" href={base}><Logo class="brand-mark" />SozoIDE</a>
       <nav aria-label="Main">
         <a href={`${base.replace(/\/$/, '')}/install/`}>Install</a>
         <a href={`${base.replace(/\/$/, '')}/notes/`}>What's new</a>

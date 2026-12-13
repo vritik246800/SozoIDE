@@ -105,6 +105,9 @@ main > section,
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   color: var(--accent);
   font-family: var(--display);
   font-stretch: 112.5%;
@@ -131,9 +134,10 @@ main > section,
 }
 
 .hero h1 {
-  font-size: clamp(2.25rem, 1.2rem + 3.2vw, 3.4rem);
-  line-height: 1.04;
-  text-wrap: pretty;
+  max-width: 16ch;
+  font-size: clamp(2.4rem, 1.2rem + 4.6vw, 4.6rem);
+  line-height: 1.02;
+  text-wrap: balance;
 }
 
 .hero h1 .accent {
@@ -451,15 +455,6 @@ h2 {
   max-width: 44rem;
   margin: 16px 0 0;
   color: var(--muted);
-}
-
-.tagline {
-  margin: 20px 0 0;
-  font-size: 1.15rem;
-}
-
-.tagline strong {
-  color: var(--accent);
 }
 
 /* The tour (Docs/development/UX.md §2): a strip of captures that scrolls sideways, each one
@@ -789,7 +784,7 @@ kbd {
    moves the demo and the theme wave, canvas draws characters. CSS only keeps what waits for
    those scripts (data-motion="wait", set in the head) and the small responses. With reduced
    motion nothing moves or hides. */
-[data-motion='wait'] :is(.hero .word, .tagline, .lede, .actions, .note, .window, .try, .theme-list button, .reveal, .draw) {
+[data-motion='wait'] :is(.hero .word, .lede, .actions, .facts, .window, .try, .reveal, .draw) {
   visibility: hidden;
 }
 
@@ -892,4 +887,230 @@ kbd {
     display: inline-flex;
     align-items: center;
   }
+}
+
+/* The flower of SozoIDE (components/Logo.astro): in the header of every page, and the intro. */
+.flower {
+  overflow: visible;
+}
+
+.brand-mark {
+  width: 1.6em;
+  height: 1.6em;
+  align-self: center;
+}
+
+.brand-mark .petals {
+  stroke-width: 18;
+}
+
+.brand-mark :is(.core, .stamens) {
+  stroke-width: 10;
+}
+
+.brand-mark .tomoe,
+.brand-mark .stamens {
+  display: none;
+}
+
+/* The intro (src/scripts/intro.ts): only when the head script asked for it, so without JS or
+   with reduced motion it never covers the page. */
+.intro {
+  display: none;
+}
+
+[data-intro] .intro {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 22px;
+  color: var(--accent);
+}
+
+.intro-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+}
+
+.intro-flower,
+.intro-word {
+  position: relative;
+}
+
+.intro-flower {
+  width: min(52vmin, 320px);
+  height: auto;
+}
+
+/* The flower waits for its script to set the strokes to nothing before it shows. */
+[data-intro='on'] .intro-flower {
+  visibility: hidden;
+}
+
+.intro .anther {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.intro-word {
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--fg);
+  font-family: var(--display);
+  font-stretch: 112.5%;
+  font-weight: 800;
+  font-size: clamp(1.6rem, 1rem + 2.5vw, 2.6rem);
+  letter-spacing: 0.06em;
+}
+
+.intro-ascii {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Characters left behind the pointer, under the text of the hero (src/scripts/ascii.ts). */
+.hero {
+  position: relative;
+  isolation: isolate;
+}
+
+.trail {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ghost {
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.ghost:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.facts li::before {
+  content: '[';
+  color: var(--accent);
+}
+
+.facts li::after {
+  content: ']';
+  color: var(--accent);
+}
+
+/* Four claims, each a box of the terminal. */
+.pillars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 16px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pillar {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.pillar h3 {
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+
+.pillar h3::before {
+  content: '> ';
+  color: var(--muted);
+}
+
+.pillar p {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+/* A rule of characters between sections (motion.ts types it); without JS a plain line. */
+.rule {
+  width: min(100% - 32px, 76rem);
+  height: 1.3em;
+  margin: clamp(48px, 8vw, 88px) auto 0;
+  overflow: hidden;
+  border-top: 1px dashed var(--line);
+  color: var(--line);
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  white-space: pre;
+}
+
+.rule:not(:empty) {
+  border-top: 0;
+}
+
+.rule .head {
+  color: var(--accent);
+}
+
+.rule + section {
+  padding-block: clamp(24px, 4vw, 40px) 0;
+}
+
+.live {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.live:hover {
+  border-color: var(--accent);
+}
+
+#themes .themes {
+  margin-top: 24px;
+}
+
+/* The ring of the theme wave is its own layer, above both themes (src/scripts/theme.ts). */
+.wave {
+  view-transition-name: theme-wave;
+}
+
+::view-transition-group(theme-wave),
+::view-transition-new(theme-wave),
+::view-transition-old(theme-wave) {
+  animation: none;
 }

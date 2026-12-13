@@ -39,3 +39,26 @@ export function sweepBar(width: number, seconds: number) {
   const start = -segment + (width + segment) * eased;
   return bar(width, start, start + segment);
 }
+
+const scrambling = new WeakMap<HTMLElement, number>();
+
+/**
+ * Decodes the text of `element` from ASCII characters, left to right, in `duration` ms. Its own
+ * text is kept in `data-text`, so a second call during the first starts again from it. Only for
+ * elements that hold nothing but text.
+ */
+export function scramble(element: HTMLElement, duration = 500) {
+  const text = (element.dataset.text ??= element.textContent ?? '');
+  if (!motion.matches) return;
+  cancelAnimationFrame(scrambling.get(element) ?? 0);
+  const start = performance.now();
+  const step = (now: number) => {
+    const done = Math.min(1, (now - start) / duration);
+    const fixed = Math.floor(done * text.length);
+    element.textContent =
+      text.slice(0, fixed) +
+      [...text.slice(fixed)].map((char) => (char === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)])).join('');
+    if (done < 1) scrambling.set(element, requestAnimationFrame(step));
+  };
+  scrambling.set(element, requestAnimationFrame(step));
+}

@@ -5,11 +5,25 @@ export const demoKeys = [
   { key: 'git', keys: ['Ctrl', 'G'], label: 'Source Control', toggle: true },
   { key: 'database', keys: ['Ctrl', 'D'], label: 'Database', toggle: true },
   { key: 'search', keys: ['Ctrl', 'P'], label: 'Search', toggle: true },
+  { key: 'run', keys: ['Ctrl', 'R'], label: 'Run', toggle: true },
+  { key: 'suggest', keys: ['Ctrl', 'Space'], label: 'Suggest', toggle: true },
+  { key: 'menu', keys: ['Shift', 'F10'], label: 'Menu', toggle: true },
   { key: 'help', keys: ['F1'], label: 'Help', toggle: true },
   { key: 'tab', keys: ['Tab'], label: 'Next tab', toggle: false },
   { key: 'escape', keys: ['Esc'], label: 'Back', toggle: false },
 ];
-export const panels = ['git-changes', 'git-graph', 'db-query', 'db-results', 'search'] as const;
+export const panels = ['git-changes', 'git-graph', 'db-query', 'db-results', 'search', 'run', 'intellisense', 'menu'] as const;
+
+// What SozoIDE is, in four claims a visitor can check in the demo (Docs/development/UX.md §2).
+export const pillars = [
+  { title: 'One window', text: 'Editor, two terminals, Git and a SQL client side by side. No app switching, no lost focus.' },
+  { title: 'Native and light', text: 'One Rust binary. No Electron, no browser, nothing to sign up for. Works over SSH.' },
+  { title: 'Your colors', text: 'No theme of its own: it draws with the 16 colors of your terminal, whatever they are.' },
+  { title: 'Bring your AI', text: 'Claude Code, Codex or Gemini read your project over MCP. Every write waits for your Enter.' },
+];
+
+// The facts under the title: true of every release, nothing to measure again.
+export const facts = ['Free and open source', 'Windows, macOS, Linux', '30+ languages', 'SQLite, PostgreSQL, MySQL', 'Written in Rust'];
 
 // Real terminal themes: background, foreground and ANSI 0-15 (Docs/development/DESIGN.md §2.2).
 export const themes = [
@@ -37,36 +51,39 @@ export const themes = [
 
 export const features = [
   { keys: [['Ctrl', 'B']], title: 'Explorer and editor',
-    text: 'Browse the project tree as in a file explorer, with an icon for every file type and the keys you expect (arrows fold, F2 renames, Delete goes to the Trash and Ctrl+Z undoes); mark several, find any name with /, drag onto a folder to move; right-click to create a file or a folder, or to rename or delete one, and cut, copy and paste them with the same menu or Ctrl+X, Ctrl+C and Ctrl+V; Properties shows the size, dates and permissions, and counts a big folder in the background. Changed files carry their Git letter, as in VS Code, and changes made by other programs show up by themselves. Right-click a .zip, .tar or .tar.gz to extract it, or Compress… to save the files you choose, or the whole project, as a .zip. Files open to read: the title says VIEW, I starts editing and Esc goes back. Open files in tabs that scroll when there are many; drop a tab on the edge of any pane to split it, up to 8 panes, each with its own tabs, and each folder reopens with them. Long lines, and long names in the Explorer, scroll sideways. Select text with the mouse or Shift and the arrows, and copy, cut or paste it with Ctrl+C, Ctrl+X, Ctrl+V or a right-click; Ctrl+Z undoes the last edit. Edits save themselves after two idle seconds and before you switch tabs or quit. Syntax highlighting covers more than 30 languages, from Rust and Go to SQL, JSP, Astro, Mermaid, PowerShell, Inno Setup and Lean 4, and configuration files by their name, from .env and Cargo.lock to Dockerfile, with its own colour for keywords, types, functions, strings and numbers, down to the last line of long files. Markdown is drawn as you read it: headings in their own size and colour, quotes, rules, framed code blocks, Mermaid diagrams in box-drawing characters (C4, ZenUML, Kanban, Radar and Treemap too) and aligned tables with inline formatting; click a diagram to zoom and drag it, F shows it all and a double click shows its code, and .mmd files open drawn whole. Pictures (ICO and CUR too), animated GIFs and videos are drawn in half blocks in their own colours on any terminal, 3D models (.glb, .gltf) turn and zoom with the arrows, + and - or the mouse, PDF files open in a tab, one page at a time, and a SQLite file opens its tables in the Database panel. Ctrl+R saves and runs the file, or its Cargo or Go project, in the bottom terminal. Right-click a symbol to go to its declaration, type definition or implementations, and hold Ctrl over it to see it is a link. Language servers (rust-analyzer, clangd, pyright, jdtls, typescript-language-server, gopls, and those of shell, YAML, PHP, HTML, CSS, JSON and Lua) underline problems and suggest with Ctrl+Space; hold Ctrl and rest the mouse on a word for 2 seconds, or press Ctrl+K, for its type and documentation, F12 or Ctrl+click goes to a definition (in a new tab when it is in another file), Alt+F12 peeks at it without leaving the tab, Shift+F12 lists the references and Alt+Left goes back; the right-click menu shows each answer beside it, and a server that is not installed offers to install itself. F9 sets breakpoints and F5 builds and debugs Rust, C, C++, Python and Go, with the call stack and the variables in a panel.' },
-  { keys: [['Ctrl', 'J'], ['Ctrl', 'Shift', 'B']], title: 'Terminals with tabs',
-    text: 'A bottom and a right terminal, each with its own shell, that work as any terminal: Claude Code, vim and htop get the wheel, the mouse and every key. The right terminal opens with Ctrl+Shift+B on Windows, Ctrl+Option+B on macOS and Ctrl+Alt+B on Linux. The bottom one opens up to three shells in tabs, with + and x; the right one has two; Ctrl+PageDown and Ctrl+PageUp switch them. On Windows they run the shell you opened sozo from: CMD, PowerShell 7 or Windows PowerShell. Shift+F6 splits a terminal, stacked on a side and side by side under the editor, turning by itself when you move the panel. Drag the mouse to select text and letting go copies it; Shift+Enter writes a new line without running it. Scroll back with the mouse wheel or Page Up and Page Down, and drag the dividers to resize every panel.' },
-  { keys: [['Drag']], title: 'Your own layout',
-    text: 'Drag any panel by its title or a corner of its border, the editor too: a box shows exactly where it will land, on a side of another panel, its centre to swap them, or the edge of the window. Drag a border to resize it wherever it is. The rest adjusts itself, as in a tiling window manager, and each folder remembers it.' },
+    text: 'File tree with Git marks, tabs and split panes, autosave. Highlighting for 30+ languages; Markdown, Mermaid, images, PDF and video drawn right in the terminal.' },
+  { keys: [['Ctrl', 'Space'], ['F12']], title: 'Code intelligence',
+    text: 'Language servers suggest, underline problems and jump to definitions. F9 and F5 debug Rust, C, C++, Python and Go.' },
+  { keys: [['Ctrl', 'J'], ['Ctrl', 'Shift', 'B']], title: 'Real terminals',
+    text: 'Two terminals with tabs and splits. vim, htop and Claude Code get every key and the mouse.' },
   { keys: [['Ctrl', 'G']], title: 'Source Control',
-    text: 'Stage and commit, and scroll back through a timeline of every branch, each in its own colour: click a commit to see its files, and a file to see what was added in green, removed in red and modified in yellow. See every branch in a tree grouped by remote and folder: click one to switch to it. The Launchpad shows your branch, its upstream, how far ahead and behind it is and the files waiting to be committed. The diff numbers its lines, folds its hunks, goes side by side and stages, unstages or discards one hunk or the lines you mark. Amend, stash, tag, create and delete branches, solve a conflict block by block, and see who changed each line with Alt+G. Pull is fast-forward only, nothing is ever force-pushed, and discards, deletes, rebase and checkout ask before they run.' },
+    text: 'Stage, commit and browse a timeline of every branch. Diff by hunk or line, blame, stash, tags. Nothing is ever force-pushed.' },
   { keys: [['Ctrl', 'D']], title: 'Database',
-    text: 'Connect to SQLite, PostgreSQL and MySQL and the tables and views appear on the left. Draw them as a diagram with their keys and relations, tick columns to build a query that groups, counts, sums, sorts and filters, and get the SELECT with its joins, ready to edit, copy or run with Ctrl+Enter or F5. The rows come a thousand at a time; edit a cell, add or delete a row as a statement with parameters you see before Enter runs it, copy the results as CSV, JSON or Markdown, run EXPLAIN, and open more SQL tabs. Passwords go to the system keyring, never to a file, and a connection says whether it is encrypted.' },
+    text: 'SQLite, PostgreSQL and MySQL. Draw the schema, tick columns to build the query, edit rows safely. Passwords stay in the system keyring.' },
   { keys: [['Ctrl', 'P'], ['Ctrl', 'Shift', 'P']], title: 'Search',
-    text: 'Find as you type: in the open file every match is marked and counted, 3/12, with arrows to the next; across the whole folder the search runs in the background and groups the results by file. Files listed in .gitignore stay out of the results. Aa, whole words and regular expressions; Ctrl+H replaces, in a whole folder only after a list and Enter. Ctrl+O opens a file by a few letters, Ctrl+Shift+O lists every command.' },
-  { keys: [['F1'], ['F2']], title: 'Help and About',
-    text: 'Every command in boxed sections, in the colours of your terminal and with the keys your system types (fn+F1 on a Mac). A short tutorial on the first start, notes on what is new in every version since yours after an update, and in About the flower grows in the middle, a button opens the repository to contribute and another shows the notes of every version, only what is new or only what was fixed. Change any shortcut right in Help: click its key, press the new one, and Reset brings back the ones SozoIDE came with. Settings changes every setting at once and saves it. Dependencies lists what SozoIDE needs, and Tools the languages with their runtime, server and debugger, MySQL, PostgreSQL and more: filter, mark several, then install, update or uninstall them in one command per package manager, only when you press Enter. About reports an issue (R) showing exactly what goes to GitHub, and sozo -U uninstalls SozoIDE, asking twice.' },
+    text: 'Find as you type in the file or the whole folder, with regex and replace. Ctrl+O opens any file by a few letters.' },
+  { keys: [['Ctrl', 'R'], ['F7']], title: 'Build and run',
+    text: 'Finds your project (Cargo, Go, npm, CMake, Maven, Gradle and more) and runs it in the bottom terminal, after showing the command.' },
+  { keys: [['Drag']], title: 'Your own layout',
+    text: 'Drag any panel anywhere, like a tiling window manager. Each folder remembers its layout.' },
   { keys: [['Alt', 'A']], title: 'AI agents over MCP',
-    text: 'Bring your own AI CLI: open Claude Code, Codex, Gemini or OpenCode in a SozoIDE terminal and add sozo --mcp. It reads the project (files without secrets, manifests, docs, Git history), and its writes, builds, tests and runs wait for Enter in SozoIDE. Five roles (Architect, Backend, Frontend, Testing, Reviewer) come as MCP prompts and as servers with their own permissions; Claude Code users get them as subagents, written only after Enter. Alt+A turns agents on per folder, stops them and starts the MCP servers of mcp.toml. Every request goes to a local audit log, secrets never leave in an answer, and nothing listens on the network.' },
-  { keys: [['F7'], ['Ctrl', 'F5']], title: 'Build and run',
-    text: 'F7 builds the project, Shift+F7 cleans it, Ctrl+F7 cleans and builds it and Ctrl+F5 runs it, in the bottom terminal, and Shift+F5 stops it. SozoIDE finds the project by its manifest (Cargo, Go, npm, pnpm, yarn and bun scripts, CMake, Make, Maven, Gradle, .NET, Swift, Flutter, Django, Laravel, Rails, Docker Compose) and uses only the commands it has; your own go in .sozo.toml. The first time, it shows the command, the folder and where it comes from before anything runs, and a folder with several projects asks which one.' },
+    text: 'Run your AI CLI in a terminal with sozo --mcp: it reads the project, and its writes and runs wait for your Enter.' },
+  { keys: [['F1']], title: 'Help, keys and tools',
+    text: 'Every command in one place. Change any shortcut and install language tools in one step.' },
 ];
 
-// The tour under the keys: real captures (site/scripts/capture.sh), each opening in a popout.
+// The tour under the keys: real captures (site/scripts/capture.sh); each opens in a popout or in
+// the demo of the hero.
 export const tour = [
-  { name: 'editor', title: 'Editor and terminals', text: 'Highlighting for 30+ languages, Markdown drawn as you read it and a shell under the code.' },
-  { name: 'intellisense', title: 'IntelliSense', text: 'The language server suggests as you type and underlines what is wrong; hold Ctrl over a word for its documentation, F12 jumps to the definition, Alt+F12 peeks at it and Shift+F12 lists the references; the right-click menu shows the answers beside it, and a missing server offers to install itself.' },
-  { name: 'menu', title: 'Answers beside the menu', text: 'Right-click a word and move over Go to Definition or Find References: the answers show beside the menu, and a click opens one in its tab.' },
-  { name: 'run', title: 'Run with Ctrl+R', text: 'Save and run the file, or its Cargo or Go project, in the bottom terminal.' },
-  { name: 'git-changes', title: 'Source Control', text: 'Stage and commit, with the Launchpad of your branch and its upstream.' },
-  { name: 'git-graph', title: 'Commit timeline', text: 'Every branch in its own colour; a commit slides its files in from the right.' },
-  { name: 'db-query', title: 'Database diagram and builder', text: 'Tables with their keys and relations; tick columns and the SQL writes itself.' },
-  { name: 'db-results', title: 'Query results', text: 'Run with Ctrl+Enter or F5; the rows scroll down and sideways.' },
-  { name: 'search', title: 'Find as you type', text: 'Every match marked and counted, 3/12, in the file or the whole folder.' },
+  { name: 'editor', title: 'Editor and terminals', text: 'Code on top, a shell below.' },
+  { name: 'intellisense', title: 'IntelliSense', text: 'Suggestions and problems as you type.' },
+  { name: 'menu', title: 'Answers beside the menu', text: 'Definitions and references, one right-click away.' },
+  { name: 'run', title: 'Run with Ctrl+R', text: 'Save and run in the bottom terminal.' },
+  { name: 'git-changes', title: 'Source Control', text: 'Stage and commit with your branch in view.' },
+  { name: 'git-graph', title: 'Commit timeline', text: 'Every branch in its own color.' },
+  { name: 'db-query', title: 'Schema diagram', text: 'Tick columns and the SQL writes itself.' },
+  { name: 'db-results', title: 'Query results', text: 'Ctrl+Enter runs it; rows scroll both ways.' },
+  { name: 'search', title: 'Find as you type', text: 'Every match marked and counted.' },
 ] as const;
 
 // The colours of every theme as CSS variables, for every page.

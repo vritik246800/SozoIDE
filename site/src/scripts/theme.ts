@@ -1,8 +1,11 @@
 // Theme picker: the new theme grows in a circle from the click (View Transitions) and the front of
-// that wave is made of characters in its accent (canvas, driven by anime.js).
+// that wave is a wide ring of characters in its bright colors (canvas, driven by anime.js); the
+// sentence of the picker and the name of the theme decode again from ASCII.
 import { animate } from 'animejs';
 import { waveFront } from './ascii';
-import { motion, root } from './terminal';
+import { motion, root, scramble } from './terminal';
+
+const WAVE = 900;
 
 const options = [...document.querySelectorAll<HTMLButtonElement>('[data-theme-option]')];
 const canvas = document.querySelector<HTMLCanvasElement>('canvas.wave');
@@ -26,26 +29,37 @@ const apply = () => {
   }
   mark();
 };
+const decode = () => {
+  const legend = document.querySelector<HTMLElement>('[data-theme-legend]');
+  if (legend) scramble(legend, 700);
+  const name = options.find((option) => option.dataset.themeOption === wanted)?.querySelector<HTMLElement>('.theme-name');
+  if (name) scramble(name, 450);
+};
 
 const choose = (option: HTMLButtonElement, x: number, y: number) => {
   if (option.dataset.themeOption === wanted) return;
   wanted = option.dataset.themeOption;
   if (!('startViewTransition' in document) || !motion.matches) return apply();
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-  document.startViewTransition(apply).ready.then(
+  // The canvas shows inside the update, so the new state takes it as its own layer, above both
+  // themes: the ring can reach past the edge of the circle.
+  document.startViewTransition(() => {
+    apply();
+    ring?.cancel();
+    front?.start();
+  }).ready.then(
     () => {
+      decode();
       root.animate(
         { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-        { duration: 640, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', pseudoElement: '::view-transition-new(root)' },
+        { duration: WAVE, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', pseudoElement: '::view-transition-new(root)' },
       );
       if (!front) return;
-      ring?.cancel();
-      front.start();
       const wave = { radius: 0 };
       let frame = 0;
       ring = animate(wave, {
         radius,
-        duration: 640,
+        duration: WAVE,
         ease: 'outCubic',
         onUpdate: () => front.draw(x, y, wave.radius, frame++ >> 2),
         onComplete: () => front.stop(),
