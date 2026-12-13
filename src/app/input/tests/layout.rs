@@ -36,7 +36,9 @@ fn shortcuts_toggle_all_panels() {
 #[test]
 fn mouse_opens_files_and_controls_tabs() {
     let mut app = test_app();
-    app.regions.explorer = Rect::new(0, 0, 30, 20);
+    // Tall enough for every entry at the root of the repository, whatever folders a clone has
+    // (E108).
+    app.regions.explorer = Rect::new(0, 0, 30, app.entries.len() as u16 + 4);
     let file_index = app
         .entries
         .iter()

@@ -165,8 +165,8 @@ pub struct Terminals {
     pub search: Option<TerminalSearch>,
     /// The name being typed for the tab on screen (right click on it, TODO 5.2.4).
     pub renaming: Option<String>,
-    /// Two shells side by side: the one on screen and the next (TODO 5.2.4).
-    pub split: bool,
+    /// The split tab (TODO 5.2.4, ciclo 49): this shell and the next share the panel as one tab.
+    pub split: Option<usize>,
     /// Split one above the other instead (a panel on the left or the right, F04).
     pub stacked: bool,
 }
@@ -179,7 +179,7 @@ impl Terminals {
             tmux,
             search: None,
             renaming: None,
-            split: false,
+            split: None,
             stacked: false,
         };
         for _ in 0..count.max(1) {
@@ -239,7 +239,53 @@ impl Terminals {
         if index < self.active || self.active == self.tabs.len() {
             self.active -= 1;
         }
-        self.split &= self.tabs.len() > 1;
+        // Closing one of the two ends the split; one before them moves the pair down (D17).
+        self.split = match self.split {
+            Some(first) if index == first || index == first + 1 => None,
+            Some(first) if index < first => Some(first - 1),
+            other => other,
+        };
+    }
+
+    /// The two shells of the split tab, when there is one.
+    pub fn split_pair(&self) -> Option<(usize, usize)> {
+        self.split
+            .filter(|first| first + 1 < self.tabs.len())
+            .map(|first| (first, first + 1))
+    }
+
+    /// The shells drawn: both of the split tab when the one with the focus is in it, else the
+    /// one with the focus alone (D18).
+    pub fn on_screen(&self) -> Vec<usize> {
+        match self.split_pair() {
+            Some((first, second)) if self.active == first || self.active == second => {
+                vec![first, second]
+            }
+            _ => vec![self.active],
+        }
+    }
+
+    /// Split on: the shell with the focus and the next (the one before, for the last) become one
+    /// tab; split off: two tabs again. Needs two shells (the app opens the second first).
+    pub fn toggle_split(&mut self) {
+        self.split = match self.split {
+            Some(_) => None,
+            None if self.tabs.len() < 2 => None,
+            None if self.active + 1 < self.tabs.len() => Some(self.active),
+            None => Some(self.active - 1),
+        };
+    }
+
+    /// The tabs as drawn: each shell on its own, the split one as `first | second` (Q120).
+    pub fn tab_groups(&self) -> Vec<Vec<usize>> {
+        let pair = self.split_pair();
+        (0..self.tabs.len())
+            .filter(|index| pair.is_none_or(|(_, second)| *index != second))
+            .map(|index| match pair {
+                Some((first, second)) if index == first => vec![first, second],
+                _ => vec![index],
+            })
+            .collect()
     }
 
     pub fn select(&mut self, index: usize) {
@@ -276,17 +322,20 @@ impl Terminals {
             .collect()
     }
 
-    /// Every shell of the panel takes the size of its area; split, each takes half of it —
-    /// half the height when stacked, half the width side by side (one cell for the line).
+    /// Every shell of the panel takes the size of its area; the two of the split tab take half
+    /// of it each — half the height when stacked, half the width side by side (one cell for the
+    /// line).
     pub fn resize(&mut self, size: (u16, u16)) {
         let half = |length: u16| (length / 2).saturating_sub(1).max(1);
-        let size = match (self.split && self.tabs.len() > 1, self.stacked) {
-            (false, _) => size,
-            (true, false) => (half(size.0), size.1),
-            (true, true) => (size.0, half(size.1)),
+        let halved = if self.stacked {
+            (size.0, half(size.1))
+        } else {
+            (half(size.0), size.1)
         };
-        for terminal in &mut self.tabs {
-            terminal.resize(size);
+        let pair = self.split_pair();
+        for (index, terminal) in self.tabs.iter_mut().enumerate() {
+            let in_pair = pair.is_some_and(|(first, second)| index == first || index == second);
+            terminal.resize(if in_pair { halved } else { size });
         }
     }
 }
@@ -986,7 +1035,7 @@ mod tests {
             (80, 24),
             "one shell takes all of it"
         );
-        panel.split = true;
+        panel.toggle_split();
         panel.resize((80, 24));
         assert!(panel.tabs.iter().all(|tab| tab.size() == (39, 24)));
         panel.stacked = true;
@@ -1003,6 +1052,50 @@ mod tests {
         panel.stacked = true;
         panel.resize((60, 20));
         assert_eq!(panel.current().size(), (60, 20));
+    }
+
+    #[test]
+    fn the_split_is_one_tab_that_follows_closes_and_names_its_two_shells() {
+        let cwd = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let mut panel = Terminals::new(&cwd, 3, None);
+        panel.tabs[1].name = Some("build".into());
+        // From the last shell the pair is it and the one before; four tabs drawn as three.
+        panel.select(2);
+        panel.toggle_split();
+        assert_eq!(panel.split_pair(), Some((1, 2)));
+        assert_eq!(panel.tab_groups(), [vec![0], vec![1, 2]]);
+        assert_eq!(panel.on_screen(), [1, 2], "the one with the focus is drawn");
+        panel.resize((80, 24));
+        assert_eq!(
+            panel.tabs.iter().map(Terminal::size).collect::<Vec<_>>(),
+            [(80, 24), (39, 24), (39, 24)],
+            "only the pair is halved"
+        );
+        // Another tab shows its shell alone; the split stays in its own tab.
+        panel.select(0);
+        assert_eq!(panel.on_screen(), [0]);
+        assert_eq!(panel.split_pair(), Some((1, 2)));
+        // Closing a tab before the pair keeps the same two shells.
+        panel.close(0);
+        assert_eq!(panel.split_pair(), Some((0, 1)));
+        assert_eq!(panel.tabs[0].name.as_deref(), Some("build"));
+        assert!(panel.on_screen().contains(&panel.active));
+        // Closing one of the two ends the split, and a shell alone cannot split.
+        panel.close(1);
+        assert_eq!((panel.split, panel.tab_groups()), (None, vec![vec![0]]));
+        panel.toggle_split();
+        assert_eq!(panel.split, None);
+        // Off again: two tabs.
+        let mut panel = Terminals::new(&cwd, 2, None);
+        panel.toggle_split();
+        assert_eq!(panel.split, Some(0));
+        panel.toggle_split();
+        assert_eq!(panel.tab_groups(), [vec![0], vec![1]]);
+        // Conformance vectors of LEAN_ALGORITHMS (D17): close after the pair keeps it as it is.
+        let mut panel = Terminals::new(&cwd, 3, None);
+        panel.toggle_split();
+        panel.close(2);
+        assert_eq!((panel.split, panel.active), (Some(0), 0));
     }
 
     #[cfg(windows)]

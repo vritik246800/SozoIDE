@@ -2,8 +2,8 @@
 //! icon whose directory says one size and whose picture has another — common in icons made by
 //! web tools — and does not know cursors at all (E94). Here the largest picture inside is found
 //! by its own header, a PNG is decoded as a PNG and a BMP through a directory of one entry
-//! written with its real size. Everything is bounded: at most 256 entries, each inside the
-//! file, and the `image` limits of every picture.
+//! written with its real size. Everything is bounded: the at most 65 535 entries the header
+//! can count, each inside the file, and the `image` limits of every picture.
 
 use anyhow::{Context, Result, bail, ensure};
 use image::{DynamicImage, ImageFormat, ImageReader};

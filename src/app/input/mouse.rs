@@ -13,6 +13,10 @@ impl App {
             }
             return;
         }
+        // The archive dialog takes all of the mouse while it is open (F50).
+        if self.archive.is_some() {
+            return self.handle_archive_mouse(mouse);
+        }
         // A diagram in the viewer takes the mouse over it (F49).
         if self.diagram_view.is_some() && self.handle_diagram_mouse(mouse) {
             return;
@@ -489,6 +493,7 @@ impl App {
             {
                 let number = u8::from(button == MouseButton::Right) + 1;
                 if let Some(panel) = self.terminal_at(point) {
+                    self.focus_terminal_pane(point);
                     self.focus = panel;
                     self.terminal_mouse = Some((panel, number));
                     self.mouse_to_terminal(panel, MouseAction::Press(number), mouse);
@@ -577,7 +582,7 @@ impl App {
             }
             MouseEventKind::Drag(crossterm::event::MouseButton::Left) if self.terminal_dragging => {
                 if let Some(selection) = self.terminal_selection {
-                    let area = self.terminal_area(selection.panel);
+                    let area = self.terminal_screen(selection.panel);
                     let end = clamped_cell(area, point);
                     self.terminal_selection = Some(TerminalSelection { end, ..selection });
                 }
@@ -753,15 +758,16 @@ impl App {
                     .saturating_add(3)
                     .min(self.entries.len().saturating_sub(1))
             };
-        } else if let Some(panel) = [Focus::BottomTerminal, Focus::RightTerminal]
-            .into_iter()
-            .find(|panel| contains(self.terminal_area(*panel), point))
-        {
+        } else if let Some((panel, index)) = self.terminal_pane_at(point) {
+            // The wheel scrolls the shell under it, in either half of the split tab.
             self.terminal_selection = None;
-            let cell = clamped_cell(self.terminal_area(panel), point);
-            self.terminals(panel)
-                .current_mut()
-                .wheel(up, cell, KeyModifiers::NONE);
+            let inner = inner_area(self.terminal_area(panel));
+            let area = crate::app::layout::terminal_panes(self.terminals_ref(panel), inner)
+                .into_iter()
+                .find(|(shown, _)| *shown == index)
+                .map_or(inner, |(_, area)| area);
+            let cell = clamped_cell(area, point);
+            self.terminals(panel).tabs[index].wheel(up, cell, KeyModifiers::NONE);
         } else if let Some(index) = self.pane_at(point) {
             // The wheel zooms a model and a picture that fits, and scrolls a zoomed one.
             if let Some(media) = &mut self.open_files[index].media {

@@ -398,10 +398,9 @@ fn inner_area(area: Rect) -> Rect {
     )
 }
 
-/// The cell (row, column) of a terminal under `point`, kept inside its border while a drag
-/// goes past it.
-fn clamped_cell(area: Rect, point: (u16, u16)) -> (u16, u16) {
-    let inner = inner_area(area);
+/// The cell (row, column) of the shell drawn in `inner` under `point`, kept inside it while a
+/// drag goes past it.
+fn clamped_cell(inner: Rect, point: (u16, u16)) -> (u16, u16) {
     let row = point
         .1
         .clamp(inner.y, inner.bottom().saturating_sub(1).max(inner.y));

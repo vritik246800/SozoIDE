@@ -11,6 +11,19 @@ pub struct Notes {
 
 pub const NOTES: &[Notes] = &[
     Notes {
+        version: "0.9.5",
+        new: &[
+            "A split terminal is one tab, named after both of its shells (1 zsh | 2 vim); click either half to type in that shell, without changing tabs",
+            "Compress…: the wheel scrolls the list and a click marks a row, opens a folder or starts typing the name; with Whole project every row shows it is chosen",
+        ],
+        fixed: &[
+            "sozo -U: saying no thanks you for going on with SozoIDE; Thank you for trying SozoIDE is only said after uninstalling",
+            "sozo -U no longer takes a build inside some other folder named X.app for the app, and removes the app with sudo when it must",
+            "The bridge of sozo --mcp closes a connection that never asks anything, and a huge knowledge note is read only up to its first 16 KiB",
+            "The mouse, the chosen text and Ctrl+click in a split terminal reach the shell under them",
+        ],
+    },
+    Notes {
         version: "0.9.4",
         new: &[
             "Files open to read: the title says VIEW and typing changes nothing; press I to edit and Esc to go back (modal_editing = false in settings.toml edits at once)",

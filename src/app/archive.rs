@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, atomic::Ordering, mpsc},
 };
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use crate::archive::{self, Compress, Destination, Progress};
 
@@ -149,14 +149,25 @@ impl App {
                 KeyCode::Down => *selected = (*selected + 1).min(rows.len()),
                 KeyCode::PageUp => *selected = selected.saturating_sub(10),
                 KeyCode::PageDown => *selected = (*selected + 10).min(rows.len()),
-                KeyCode::Char(' ') if *selected == 0 => *whole = !*whole,
+                KeyCode::Char(' ') if *selected == 0 => {
+                    // Off again, nothing is left chosen: what showed chosen was the project.
+                    if *whole {
+                        rows.iter_mut().for_each(|row| row.marked = false);
+                    }
+                    *whole = !*whole;
+                }
+                // With «Whole project» every row shows chosen: Space takes only this one out
+                // (D19).
                 KeyCode::Char(' ') => {
+                    if *whole {
+                        rows.iter_mut().for_each(|row| row.marked = true);
+                        *whole = false;
+                    }
                     let row = &mut rows[*selected - 1];
                     row.marked = !row.marked;
-                    *whole = false;
                 }
                 KeyCode::Char('a' | 'A') => {
-                    let all = rows.iter().all(|row| row.marked);
+                    let all = *whole || rows.iter().all(|row| row.marked);
                     rows.iter_mut().for_each(|row| row.marked = !all);
                     *whole = false;
                 }
@@ -275,6 +286,65 @@ impl App {
             }
         }
         Some(dialog)
+    }
+
+    /// The mouse over the dialog, which takes all of it (F50, ciclo 49): the wheel moves the
+    /// choice 3 rows; a click on a row of the list chooses and marks it, on a folder chooses it
+    /// and a second click goes in, on the name starts typing it.
+    pub(super) fn handle_archive_mouse(&mut self, mouse: MouseEvent) {
+        use super::input::contains;
+        let point = (mouse.column, mouse.row);
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        match mouse.kind {
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let code = if mouse.kind == MouseEventKind::ScrollUp {
+                    KeyCode::Up
+                } else {
+                    KeyCode::Down
+                };
+                if let Some(ArchiveStep::Save { typing, .. }) =
+                    self.archive.as_mut().map(|dialog| &mut dialog.step)
+                {
+                    *typing = false;
+                }
+                for _ in 0..3 {
+                    self.handle_archive_key(key(code));
+                }
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                let row = self
+                    .regions
+                    .archive_rows
+                    .iter()
+                    .find(|(_, area)| contains(*area, point))
+                    .map(|(row, _)| *row);
+                let on_name = contains(self.regions.archive_name, point);
+                let Some(dialog) = &mut self.archive else {
+                    return;
+                };
+                match (&mut dialog.step, row) {
+                    (ArchiveStep::Choose { selected, .. }, Some(row)) => {
+                        *selected = row;
+                        self.handle_archive_key(key(KeyCode::Char(' ')));
+                    }
+                    (
+                        ArchiveStep::Save {
+                            selected, typing, ..
+                        },
+                        Some(row),
+                    ) => {
+                        let again = *selected == row && !*typing;
+                        (*selected, *typing) = (row, false);
+                        if again {
+                            self.handle_archive_key(key(KeyCode::Enter));
+                        }
+                    }
+                    (ArchiveStep::Save { typing, .. }, None) if on_name => *typing = true,
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
     }
 
     /// In the tick: the end of the thread's work, said in the status bar.
@@ -502,6 +572,174 @@ mod tests {
         finish(&mut app);
         assert!(app.status.contains("Not a valid .zip"), "{}", app.status);
         assert!(!root.join("broken").exists());
+    }
+
+    fn project() -> (tempfile::TempDir, App) {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("proj");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        for name in ["src/main.rs", "a.txt", "b.txt", "c.txt"] {
+            std::fs::write(root.join(name), "x").unwrap();
+        }
+        let mut app = App::new(root.clone()).unwrap();
+        app.open_compress(&root);
+        (directory, app)
+    }
+
+    fn list(app: &App) -> (Vec<bool>, bool, usize) {
+        let ArchiveStep::Choose {
+            rows,
+            whole,
+            selected,
+            ..
+        } = &app.archive.as_ref().unwrap().step
+        else {
+            panic!("the list of Compress");
+        };
+        (
+            rows.iter().map(|row| row.marked).collect(),
+            *whole,
+            *selected,
+        )
+    }
+
+    fn drawn(app: &mut App) -> Vec<String> {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|frame| crate::ui::draw(frame, app)).unwrap();
+        terminal
+            .backend()
+            .to_string()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn whole_project_shows_every_row_chosen_and_space_takes_one_out() {
+        let (_directory, mut app) = project();
+        let (marked, whole, _) = list(&app);
+        assert!(whole && marked.iter().all(|on| !on));
+        // Drawn: every row of the project says it is chosen (`[x]`), none `[ ]`.
+        let screen = drawn(&mut app).join("\n");
+        assert_eq!(screen.matches("[x]").count(), marked.len() + 1, "{screen}");
+        assert!(!screen.contains("[ ]"), "{screen}");
+        // Space on a row takes out only that one; the rest stay chosen.
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Char(' '));
+        let (marked, whole, _) = list(&app);
+        assert!(!whole);
+        assert_eq!(
+            marked
+                .iter()
+                .enumerate()
+                .filter(|(_, on)| !**on)
+                .map(|(row, _)| row)
+                .collect::<Vec<_>>(),
+            [1]
+        );
+        // `A` with everything chosen lets go of everything; Whole project on and off again
+        // leaves nothing chosen.
+        key(&mut app, KeyCode::Up);
+        key(&mut app, KeyCode::Up);
+        key(&mut app, KeyCode::Char(' '));
+        key(&mut app, KeyCode::Char('a'));
+        assert_eq!(list(&app).0, vec![false; marked.len()]);
+        key(&mut app, KeyCode::Char(' '));
+        key(&mut app, KeyCode::Char(' '));
+        assert_eq!(list(&app), (vec![false; marked.len()], false, 0));
+        // Conformance vector of LEAN_ALGORITHMS (D19): 5 rows, whole, Space on row 3 (index 2).
+        let (_directory, mut app) = project();
+        for _ in 0..3 {
+            key(&mut app, KeyCode::Down);
+        }
+        key(&mut app, KeyCode::Char(' '));
+        assert_eq!(list(&app).0, [true, true, false, true, true]);
+    }
+
+    #[test]
+    fn the_mouse_scrolls_and_chooses_in_compress() {
+        let (_directory, mut app) = project();
+        drawn(&mut app);
+        let mouse = |app: &mut App, kind, (column, row): (u16, u16)| {
+            app.handle_mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            });
+        };
+        let place = |app: &App, index: usize| {
+            let (_, area) = app
+                .regions
+                .archive_rows
+                .iter()
+                .find(|(row, _)| *row == index)
+                .unwrap();
+            (area.x + 4, area.y)
+        };
+        assert_eq!(
+            app.regions.archive_rows.len(),
+            6,
+            "Whole project and 5 rows"
+        );
+        // The wheel moves the choice 3 rows at a time, never past the ends.
+        let at = place(&app, 0);
+        mouse(&mut app, MouseEventKind::ScrollDown, at);
+        assert_eq!(list(&app).2, 3);
+        let at = place(&app, 0);
+        mouse(&mut app, MouseEventKind::ScrollDown, at);
+        assert_eq!(list(&app).2, 5);
+        let at = place(&app, 0);
+        mouse(&mut app, MouseEventKind::ScrollUp, at);
+        assert_eq!(list(&app).2, 2);
+        // A click on «Whole project» turns it off; a click on a row chooses and marks it.
+        let at = place(&app, 0);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), at);
+        assert!(!list(&app).1);
+        let at = place(&app, 4);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), at);
+        let (marked, _, selected) = list(&app);
+        assert_eq!((selected, marked[3]), (4, true));
+        // A click outside the dialog closes nothing and chooses nothing.
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), (0, 0));
+        assert_eq!(list(&app).0, marked);
+
+        // Save to: a click chooses a folder, a second click goes in; a click on the name types.
+        key(&mut app, KeyCode::Enter);
+        let Some(ArchiveDialog {
+            step: ArchiveStep::Save {
+                folder, folders, ..
+            },
+            ..
+        }) = &mut app.archive
+        else {
+            panic!("Save to");
+        };
+        let out = _directory.path().join("out");
+        std::fs::create_dir_all(out.join("inner")).unwrap();
+        *folder = out.clone();
+        *folders = subfolders(&out);
+        drawn(&mut app);
+        let inner = place(&app, 1);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), inner);
+        mouse(&mut app, MouseEventKind::Down(MouseButton::Left), inner);
+        let ArchiveStep::Save { folder, .. } = &app.archive.as_ref().unwrap().step else {
+            panic!();
+        };
+        assert_eq!(*folder, out.join("inner"));
+        drawn(&mut app);
+        let name = app.regions.archive_name;
+        mouse(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Left),
+            (name.x + 2, name.y),
+        );
+        let ArchiveStep::Save { typing, .. } = &app.archive.as_ref().unwrap().step else {
+            panic!();
+        };
+        assert!(*typing);
     }
 
     #[test]
