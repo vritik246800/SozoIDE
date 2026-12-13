@@ -44,6 +44,7 @@ pub const NOTES: &[Notes] = &[
             "Icons whose directory gives another size than their picture, and .cur cursors, open as pictures",
             "Cut and Copy in the Explorer take every marked entry, and Paste puts them all where you right-clicked",
             "Reopening a folder with the same file open twice no longer moves the cursor of another tab",
+            "On Windows, Ctrl+R builds and runs a C, C++ or other compiled file every time, not only the first",
         ],
     },
     Notes {

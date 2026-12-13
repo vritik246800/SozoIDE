@@ -715,7 +715,7 @@ mod tests {
     fn old_release_notes_are_never_removed() {
         // Each release adds its row at the top; no row or count ever goes down.
         let released = [
-            ("0.9.4", 26, 3),
+            ("0.9.4", 26, 4),
             ("0.9.0", 43, 13),
             ("0.8.3", 2, 2),
             ("0.8.2", 6, 4),

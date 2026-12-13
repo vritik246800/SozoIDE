@@ -606,7 +606,9 @@ pub fn command(
     // Compiled programs need their folder; `cmd.exe` and the POSIX shells both create it.
     if line.contains(&scratch.display().to_string()) {
         let make = if windows {
-            format!("if not exist {0} mkdir {0}", quote(scratch))
+            // In parentheses: without them `cmd.exe` takes the whole rest of the line, `&&`
+            // and all, as the body of the `if`, and runs nothing once the folder exists (E104).
+            format!("(if not exist {0} mkdir {0})", quote(scratch))
         } else {
             format!("mkdir -p {}", quote(scratch))
         };
@@ -768,6 +770,19 @@ mod tests {
         assert_eq!(typed(line, "windows", false).unwrap(), format!("{line}\r"));
         assert!(typed("cargo test | more", "windows", true).is_err());
         assert!(typed("echo %PATH%", "windows", true).is_err());
+        // The folder made in parentheses: `cmd` would take the rest of the line as the body of
+        // the `if` and run nothing once the folder exists (E104).
+        let scratch = Path::new("C:\\cache");
+        let made = command(
+            &scratch.join("a.bat"),
+            scratch,
+            "windows",
+            |_| true,
+            scratch,
+        )
+        .unwrap();
+        assert!(made.starts_with("(if not exist "), "{made}");
+        assert!(made.contains(") && "), "{made}");
         #[cfg(windows)]
         {
             // The line Windows PowerShell gets when it is typed (the stricter of the two
