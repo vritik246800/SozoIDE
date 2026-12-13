@@ -221,8 +221,11 @@ fn keyboard_mouse_tabs_and_panels_work_in_a_real_pty() {
     wait_for_output(output, "Help - all commands");
     send(b"\x1b");
     // F2 renames in the editor and the Explorer (Q94): About from Source Control. Not from the
-    // bottom terminal: Ctrl+J is a line feed, which Windows reads as Enter (E85).
+    // bottom terminal: Ctrl+J is a line feed, which Windows reads as Enter (E85). Each key
+    // waits for the screen it makes, not for text printed earlier in the run (E106).
+    wait_on_screen(output, |screen| !screen.contains("Help - all commands"));
     send(b"\x07");
+    wait_on_screen(output, |screen| screen.contains("Commit Graph"));
     send(b"\x1bOQ");
     wait_for_output(output, "Valabdas");
     send(b"\x1b");
@@ -283,6 +286,22 @@ fn wait_for_output(output: &Arc<Mutex<Vec<u8>>>, expected: &str) {
         "Output {expected:?} not found:\n{}",
         rendered_output(output)
     );
+}
+
+/// Until the screen as it is now (not the output of the whole run) passes `ready`.
+fn wait_on_screen(output: &Arc<Mutex<Vec<u8>>>, ready: impl Fn(&str) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(12);
+    loop {
+        let screen = rendered_output(output);
+        if ready(&screen) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the screen never got there:\n{screen}"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 fn rendered_output(output: &Arc<Mutex<Vec<u8>>>) -> String {

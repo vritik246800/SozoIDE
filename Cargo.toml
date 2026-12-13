@@ -148,3 +148,18 @@ tmux = ""
 [package.metadata.wix]
 include = ["packaging/windows/main.wxs"]
 
+
+# The highlighter is the one thing a debug build runs too slowly to test: 20 000 lines took
+# 30 s here and over 60 s on a busy runner (ERRORS.md E105). Optimised, it is still debugged
+# with the rest of SozoIDE, which keeps the debug assertions.
+[profile.dev.package.syntect]
+opt-level = 3
+
+[profile.dev.package.fancy-regex]
+opt-level = 3
+
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
