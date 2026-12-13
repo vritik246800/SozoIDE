@@ -10,10 +10,7 @@ use ratatui::{
 };
 use tui_term::widget::{Cursor, PseudoTerminal};
 
-use crate::{
-    app::{Action, App, BOTTOM_TERMINALS, Focus, Regions},
-    terminal::Terminal,
-};
+use crate::app::{Action, App, BOTTOM_TERMINALS, Focus, Regions, terminal_panes};
 
 use super::{ACTIVE, MATCH, MUTED, TEXT, panel_block};
 
@@ -36,15 +33,22 @@ pub(super) fn render_terminal(
     };
     let focused = app.focus == panel;
     let terminal = terminals.current();
-    // ` 1 x `, ` 2 vim x ` and ` + ` (three at most), and ` | ` to split.
+    // ` 1 x `, ` 2 vim x ` and ` + ` (three at most), and ` | ` to split; the split tab is one,
+    // ` 1 zsh | 2 vim x ` (Q120).
     let count = terminals.tabs.len();
     let closable = count > 1;
-    let labels = (0..count)
-        .map(|index| {
-            let label = match &terminals.renaming {
-                Some(typed) if index == terminals.active => format!("{} {typed}_", index + 1),
-                _ => terminals.label(index),
-            };
+    let groups = terminals.tab_groups();
+    let labels = groups
+        .iter()
+        .map(|group| {
+            let label = group
+                .iter()
+                .map(|&index| match &terminals.renaming {
+                    Some(typed) if index == terminals.active => format!("{} {typed}_", index + 1),
+                    _ => terminals.label(index),
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
             if closable {
                 format!(" {label} x ")
             } else {
@@ -79,59 +83,15 @@ pub(super) fn render_terminal(
     let block = panel_block(title, focused);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    // Split: the shell on screen on top and the next below it when the panel is on a side
-    // (`stacked`), else on the left and the next on the right (F04).
-    let shown: Vec<(&Terminal, Rect, bool)> = if terminals.split && count > 1 && terminals.stacked {
-        let half = inner.height / 2;
-        let other = (terminals.active + 1) % count;
-        vec![
-            (
-                terminal,
-                Rect {
-                    height: half.saturating_sub(1),
-                    ..inner
-                },
-                true,
-            ),
-            (
-                &terminals.tabs[other],
-                Rect {
-                    y: inner.y + half,
-                    height: inner.height - half,
-                    ..inner
-                },
-                false,
-            ),
-        ]
-    } else if terminals.split && count > 1 {
-        let half = inner.width / 2;
-        let other = (terminals.active + 1) % count;
-        vec![
-            (
-                terminal,
-                Rect {
-                    width: half.saturating_sub(1),
-                    ..inner
-                },
-                true,
-            ),
-            (
-                &terminals.tabs[other],
-                Rect {
-                    x: inner.x + half,
-                    width: inner.width - half,
-                    ..inner
-                },
-                false,
-            ),
-        ]
-    } else {
-        vec![(terminal, inner, true)]
-    };
-    for (shell, place, on_screen) in &shown {
+    // The split tab: its two shells one above the other when the panel is on a side
+    // (`stacked`), else side by side (F04); the cursor only in the one with the focus.
+    let shown = terminal_panes(terminals, inner);
+    for (index, place) in &shown {
+        let shell = &terminals.tabs[*index];
+        let on_screen = *index == terminals.active;
         if let Ok(parser) = shell.parser.read() {
             let cursor =
-                Cursor::default().visibility(focused && *on_screen && shell.scrollback() == 0);
+                Cursor::default().visibility(focused && on_screen && shell.scrollback() == 0);
             frame.render_widget(PseudoTerminal::new(parser.screen()).cursor(cursor), *place);
         }
     }
@@ -149,10 +109,16 @@ pub(super) fn render_terminal(
                 .set_string(x, y, "│", Style::default().fg(MUTED));
         }
     }
+    // The shell with the focus: where its chosen text and its search are drawn.
+    let screen = shown
+        .iter()
+        .find(|(index, _)| *index == terminals.active)
+        .map_or(inner, |(_, place)| *place);
     if let Some(selection) = app
         .terminal_selection
         .filter(|chosen| chosen.panel == panel)
     {
+        let inner = screen;
         let (start, end) = selection.bounds();
         let buffer = frame.buffer_mut();
         for row in start.0..=end.0.min(inner.height.saturating_sub(1)) {
@@ -166,7 +132,7 @@ pub(super) fn render_terminal(
         }
     }
     if let Some(search) = &terminals.search {
-        render_search(frame, search, shown[0].1);
+        render_search(frame, search, screen);
     }
     if area.height == 0 || area.width < tabs_width + 4 {
         return;
@@ -176,12 +142,12 @@ pub(super) fn render_terminal(
     let current = Style::default()
         .fg(ACTIVE)
         .add_modifier(Modifier::BOLD | Modifier::REVERSED);
-    for (index, label) in labels.iter().enumerate() {
+    for (group, label) in groups.iter().zip(&labels) {
         let width = Line::from(label.as_str()).width() as u16;
-        let style = if index == terminals.active {
-            current
+        let (style, index) = if group.contains(&terminals.active) {
+            (current, terminals.active)
         } else {
-            button
+            (button, group[0])
         };
         frame.buffer_mut().set_string(x, area.y, label, style);
         let (tab, close) = if closable {
@@ -203,7 +169,11 @@ pub(super) fn render_terminal(
         x += 4;
     }
     // The button shows how the shells would share the panel: columns, or one above the other.
-    let split = if terminals.split { current } else { button };
+    let split = if terminals.split_pair().is_some() {
+        current
+    } else {
+        button
+    };
     let glyph = app.icon(if terminals.stacked {
         "fa-bars"
     } else {

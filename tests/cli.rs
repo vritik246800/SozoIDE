@@ -342,7 +342,9 @@ fn declining_uninstall_offers_a_report_then_thanks_with_a_red_flower() {
     session.send_line("n").unwrap();
     session.expect("Report an issue? [y/N]").unwrap();
     session.send_line("").unwrap();
-    session.expect("Thank you for trying SozoIDE.").unwrap();
+    session
+        .expect("Thank you for continuing to use SozoIDE.")
+        .unwrap();
     session.expect("\x1b[91m").unwrap();
     session.expect("\x1b[0m\x1b[?25h").unwrap();
     session.expect(expectrl::Eof).unwrap();

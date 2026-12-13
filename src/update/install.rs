@@ -148,8 +148,13 @@ fn install_dmg(file: &Path, exe: &Path) -> Result<()> {
 }
 
 pub(super) fn app_bundle(exe: &Path) -> Option<&Path> {
-    let app = exe.parent()?.parent()?.parent()?;
-    (app.extension()? == "app").then_some(app)
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let app = contents.parent()?;
+    (macos.file_name()? == "MacOS"
+        && contents.file_name()? == "Contents"
+        && app.extension()? == "app")
+        .then_some(app)
 }
 
 /// Copies next to the old app and swaps by renaming: the running binary is never overwritten.
@@ -337,6 +342,16 @@ mod tests {
             Some(Path::new("/Applications/SozoIDE.app"))
         );
         assert_eq!(app_bundle(Path::new("/usr/local/bin/sozo")), None);
+        // A build inside some other app's folder is not the app (E.11).
+        assert_eq!(
+            app_bundle(Path::new("/src/X.app/target/release/sozo")),
+            None
+        );
+        assert_eq!(
+            app_bundle(Path::new("/src/X.app/Contents/release/sozo")),
+            None
+        );
+        assert_eq!(app_bundle(Path::new("/src/X.app/target/MacOS/sozo")), None);
     }
 
     #[test]

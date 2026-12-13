@@ -61,7 +61,7 @@ pub use keys::{Action, KeyEditor, Keymap};
 use layout::{Divider, TabDrag, inner_size};
 pub use layout::{
     DropZone, Focus, NotesFilter, Overlay, Panel, PanelDrag, Regions, SplitDirection, TabBar,
-    TerminalSelection, Tile, video_areas,
+    TerminalSelection, Tile, terminal_panes, video_areas,
 };
 pub use mcp::{Item as McpItem, ServerState};
 #[cfg(test)]

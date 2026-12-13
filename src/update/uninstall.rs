@@ -1,7 +1,8 @@
 //! `sozo -U` (F54, Q113): SozoIDE taken off the machine the way it was installed, with its
 //! own folders and the tools it installed (`installed.toml`) — everything listed first, two
 //! answers `y`, and never without a terminal. Declining offers to report a problem (F53) and
-//! thanks with the About flower, in bright red.
+//! thanks for going on with SozoIDE with the About flower, in bright red; «Thank you for trying
+//! SozoIDE» is only for uninstalling.
 //!
 //! Debug builds (the tests, `cargo run`) only say what they would remove.
 
@@ -182,9 +183,7 @@ fn carry_out(steps: &[Step], out: &mut dyn Write) -> bool {
                 match removed {
                     // The link in /usr/local/bin needs an administrator: sudo asks here.
                     Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                        Command::new("sudo")
-                            .args(["rm", "-f", "--"])
-                            .arg(path)
+                        sudo_remove(path, data.as_ref().is_ok_and(|data| data.is_dir()))
                             .status()
                             .is_ok_and(|status| status.success())
                     }
@@ -206,6 +205,16 @@ fn carry_out(steps: &[Step], out: &mut dyn Write) -> bool {
         all &= done;
     }
     all
+}
+
+/// `sudo rm` for what needs an administrator: `-r` only for a folder (the app), never a link's
+/// target.
+fn sudo_remove(path: &Path, folder: bool) -> Command {
+    let mut command = Command::new("sudo");
+    command
+        .args(["rm", if folder { "-rf" } else { "-f" }, "--"])
+        .arg(path);
+    command
 }
 
 /// A `[y/N]` question: only `y` or `yes` (any case) is yes; the end of the input is no.
@@ -256,7 +265,7 @@ pub fn conversation(input: &mut dyn BufRead, out: &mut dyn Write, machine: Machi
             return 0;
         }
         return if carry_out(&steps, out) {
-            let _ = writeln!(out, "SozoIDE is uninstalled. Thank you for using it.");
+            let _ = writeln!(out, "SozoIDE is uninstalled. Thank you for trying SozoIDE.");
             0
         } else {
             let _ = writeln!(out, "Some steps failed: see above.");
@@ -333,7 +342,7 @@ fn red_flower(out: &mut dyn Write, animate: bool, colour: bool) {
     };
     let raw = animate && crossterm::terminal::enable_raw_mode().is_ok();
     let end = if raw { "\r\n" } else { "\n" };
-    let _ = write!(out, "Thank you for trying SozoIDE.{end}");
+    let _ = write!(out, "Thank you for continuing to use SozoIDE.{end}");
     for art in crate::branding::ASCII_LOGO {
         let _ = write!(out, "{on}{art}{off}{end}");
         let _ = out.flush();
@@ -535,7 +544,23 @@ mod tests {
         }
         let (said, carried, ..) = conversation_with("Y\nyes\n", steps);
         assert_eq!(carried, 1);
-        assert!(said.contains("SozoIDE is uninstalled"));
+        assert!(said.contains("SozoIDE is uninstalled. Thank you for trying SozoIDE."));
+        assert!(!said.contains("continuing"), "{said}");
+    }
+
+    #[test]
+    fn the_flower_thanks_for_staying_and_trying_is_only_for_uninstalling() {
+        // Declined and nothing reported: the flower thanks for going on with SozoIDE.
+        let mut out = Vec::new();
+        red_flower(&mut out, false, false);
+        let said = String::from_utf8(out).unwrap();
+        assert!(
+            said.starts_with("Thank you for continuing to use SozoIDE.\n"),
+            "{said}"
+        );
+        assert!(!said.contains("trying"), "{said}");
+        let (said, ..) = conversation_with("n\nn\n", Vec::new());
+        assert!(!said.contains("trying"), "{said}");
     }
 
     #[test]
@@ -560,6 +585,18 @@ mod tests {
         let (said, _, sent, _, code) = conversation_with("n\ny\n\n\nn\n", Vec::new());
         assert_eq!((sent, code), (0, 1));
         assert!(said.contains("Write a title first"));
+    }
+
+    #[test]
+    fn sudo_removes_a_folder_with_r_and_a_file_without() {
+        let args = |folder| {
+            sudo_remove(Path::new("-odd/SozoIDE.app"), folder)
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(args(true), ["rm", "-rf", "--", "-odd/SozoIDE.app"]);
+        assert_eq!(args(false), ["rm", "-f", "--", "-odd/SozoIDE.app"]);
     }
 
     #[test]

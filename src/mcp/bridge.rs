@@ -27,7 +27,8 @@ pub const VARIABLE: &str = "SOZO_BRIDGE";
 /// Requests at once and in a minute, from every client together.
 const AT_ONCE: usize = 4;
 const PER_MINUTE: usize = 60;
-/// How long the first line may take, and a request (the user may take a while to answer).
+/// How long the token and then the request may each take, and the answer (the user may take a
+/// while to answer).
 const HELLO_TIME: Duration = Duration::from_secs(5);
 const ANSWER_TIME: Duration = Duration::from_secs(15 * 60);
 
@@ -360,7 +361,8 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     if !same(&hello.token, &token) {
         return;
     }
-    let Some(ask) = line(&mut reader).await else {
+    // A client with the token never keeps a connection open without asking (E.11).
+    let Ok(Some(ask)) = tokio::time::timeout(HELLO_TIME, line(&mut reader)).await else {
         return;
     };
     let answer = match serde_json::from_str::<Ask>(&ask) {
@@ -522,6 +524,30 @@ mod tests {
         ] {
             assert!(Endpoint::parse(value).is_none(), "{value}");
         }
+    }
+
+    #[test]
+    fn a_connection_with_the_token_and_no_request_is_closed() {
+        let runtime = runtime();
+        let base = tempfile::tempdir().unwrap();
+        let mut bridge = Bridge::prepare_in(base.path(), "idle").unwrap();
+        answering(&mut bridge, &runtime);
+        let endpoint = bridge.endpoint.clone();
+        let closed = runtime.block_on(async {
+            let mut stream = tokio::net::UnixStream::connect(&endpoint.path)
+                .await
+                .unwrap();
+            let hello = format!("{{\"token\":\"{}\"}}\n", endpoint.token);
+            stream.write_all(hello.as_bytes()).await.unwrap();
+            let mut answer = Vec::new();
+            tokio::time::timeout(
+                HELLO_TIME + Duration::from_secs(5),
+                stream.read_to_end(&mut answer),
+            )
+            .await
+            .is_ok_and(|read| read.is_ok() && answer.is_empty())
+        });
+        assert!(closed, "the bridge closes a connection that never asks");
     }
 
     #[test]

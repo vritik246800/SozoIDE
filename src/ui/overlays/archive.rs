@@ -10,10 +10,15 @@ use crate::{
     archive::Destination,
 };
 
-pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
+pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &mut App, area: Rect) {
+    app.regions.archive_rows.clear();
+    app.regions.archive_name = Rect::default();
     let Some(dialog) = &app.archive else {
         return;
     };
+    // The list rows drawn (their index and line in the dialog) and the line of the name.
+    let mut placed: Vec<(usize, u16)> = Vec::new();
+    let mut name_line = None;
     let shown = |path: &std::path::Path| {
         path.strip_prefix(&app.root)
             .ok()
@@ -68,7 +73,7 @@ pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
             let first = selected.saturating_sub(room - 1);
             let mark = |on: bool| if on { "[x] " } else { "[ ] " };
             let mut lines = vec![muted(format!(
-                "Space marks  A all  I ignored files: {}  Enter next  Esc",
+                "Space/click marks  A all  I ignored: {}  Enter next  Esc",
                 if *include_ignored { "in" } else { "out" }
             ))];
             let all = std::iter::once((mark(*whole), "Whole project".to_owned(), 0, true, ACTIVE))
@@ -83,8 +88,9 @@ pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
                     } else {
                         file_icon(&row.path)
                     };
+                    // «Whole project» chooses every row, and every row says so.
                     (
-                        mark(row.marked),
+                        mark(row.marked || *whole),
                         format!("{icon} {name}"),
                         row.depth + 1,
                         false,
@@ -104,6 +110,7 @@ pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
                 if index == *selected {
                     line = line.style(Style::default().add_modifier(Modifier::REVERSED));
                 }
+                placed.push((index, lines.len() as u16));
                 lines.push(line);
             }
             let height = lines.len() as u16 + 2;
@@ -125,7 +132,7 @@ pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
                     Span::styled("Save to ", Style::default().fg(TEXT)),
                     Span::styled(folder.display().to_string(), Style::default().fg(ACTIVE)),
                 ]),
-                muted("Enter opens  Backspace goes up  Tab the name  Esc back".into()),
+                muted("Enter/click opens  Backspace goes up  Tab the name  Esc back".into()),
             ];
             let rows = std::iter::once(". (save here)".to_owned()).chain(folders.iter().map(|f| {
                 format!(
@@ -139,9 +146,11 @@ pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
                 if index == *selected && !typing {
                     line = line.style(Style::default().add_modifier(Modifier::REVERSED));
                 }
+                placed.push((index, lines.len() as u16));
                 lines.push(line);
             }
             lines.push(Line::from(""));
+            name_line = Some(lines.len() as u16);
             let mut field = Line::from(vec![
                 Span::styled("Name: ", Style::default().fg(TEXT)),
                 Span::styled(
@@ -199,7 +208,18 @@ pub(in crate::ui) fn render_archive(frame: &mut Frame, app: &App, area: Rect) {
         }
     };
     let area = dialog_area(area, 72, height);
+    let mut body = Rect::default();
     render_dialog(frame, area, 1.0, title.to_owned(), |frame, inner| {
+        body = inner;
         frame.render_widget(Paragraph::new(lines), inner);
     });
+    let row = |line: u16| Rect::new(body.x, body.y + line, body.width, 1);
+    app.regions.archive_rows = placed
+        .into_iter()
+        .filter(|(_, line)| *line < body.height)
+        .map(|(index, line)| (index, row(line)))
+        .collect();
+    if let Some(line) = name_line.filter(|line| *line < body.height) {
+        app.regions.archive_name = row(line);
+    }
 }

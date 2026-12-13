@@ -14,6 +14,43 @@ impl App {
         }
     }
 
+    /// Where the shell with the focus of `panel` is drawn: all of the panel, or its half of
+    /// the split tab (F04).
+    pub(in crate::app) fn terminal_screen(&self, panel: Focus) -> Rect {
+        let terminals = self.terminals_ref(panel);
+        let inner = inner_area(self.terminal_area(panel));
+        crate::app::layout::terminal_panes(terminals, inner)
+            .into_iter()
+            .find(|(index, _)| *index == terminals.active)
+            .map_or(inner, |(_, area)| area)
+    }
+
+    /// The shell drawn under `point`: its panel and its tab.
+    pub(in crate::app) fn terminal_pane_at(&self, point: (u16, u16)) -> Option<(Focus, usize)> {
+        let panel = self.terminal_at(point)?;
+        let inner = inner_area(self.terminal_area(panel));
+        crate::app::layout::terminal_panes(self.terminals_ref(panel), inner)
+            .into_iter()
+            .find(|(_, area)| contains(*area, point))
+            .map(|(index, _)| (panel, index))
+    }
+
+    /// A press on a shell of the split tab gives it the focus, without changing tabs (ciclo 49).
+    pub(in crate::app) fn focus_terminal_pane(&mut self, point: (u16, u16)) {
+        if let Some((panel, index)) = self.terminal_pane_at(point) {
+            self.terminals(panel).select(index);
+            self.focus = panel;
+        }
+    }
+
+    pub(in crate::app) fn terminals_ref(&self, panel: Focus) -> &crate::terminal::Terminals {
+        if panel == Focus::RightTerminal {
+            &self.right_terminal
+        } else {
+            &self.bottom_terminal
+        }
+    }
+
     /// The terminal drawn under `point`, inside its border.
     pub(in crate::app) fn terminal_at(&self, point: (u16, u16)) -> Option<Focus> {
         if self.overlay != Overlay::None {
@@ -26,14 +63,8 @@ impl App {
 
     /// Whether the program in the terminal under `point` asked for the mouse (F37).
     pub(in crate::app) fn terminal_wants_mouse(&self, point: (u16, u16)) -> bool {
-        self.terminal_at(point).is_some_and(|panel| {
-            let terminals = if panel == Focus::RightTerminal {
-                &self.right_terminal
-            } else {
-                &self.bottom_terminal
-            };
-            terminals.current().wants_mouse()
-        })
+        self.terminal_pane_at(point)
+            .is_some_and(|(panel, index)| self.terminals_ref(panel).tabs[index].wants_mouse())
     }
 
     pub(in crate::app) fn mouse_to_terminal(
@@ -42,7 +73,7 @@ impl App {
         action: MouseAction,
         mouse: MouseEvent,
     ) {
-        let cell = clamped_cell(self.terminal_area(panel), (mouse.column, mouse.row));
+        let cell = clamped_cell(self.terminal_screen(panel), (mouse.column, mouse.row));
         self.terminals(panel)
             .current_mut()
             .send_mouse(action, cell, mouse.modifiers);
@@ -57,6 +88,7 @@ impl App {
         point: (u16, u16),
     ) {
         self.focus = panel;
+        self.focus_terminal_pane(point);
         if mouse.modifiers.contains(KeyModifiers::CONTROL) && self.open_terminal_link(panel, point)
         {
             return;
@@ -71,7 +103,7 @@ impl App {
 
     /// A press inside a terminal's border starts choosing its text (Q57).
     pub(in crate::app) fn start_terminal_selection(&mut self, panel: Focus, point: (u16, u16)) {
-        let inner = inner_area(self.terminal_area(panel));
+        let inner = self.terminal_screen(panel);
         if contains(inner, point) {
             let cell = (point.1 - inner.y, point.0 - inner.x);
             self.terminal_selection = Some(TerminalSelection {
@@ -133,16 +165,18 @@ impl App {
             self.tiles.around(Panel::RightTerminal) == Some(SplitDirection::Columns);
     }
 
-    /// `Shift+F6` or the split button: the shell on screen and the next together, or one again.
+    /// `Shift+F6` or the split button: the shell with the focus and the next become one tab,
+    /// or two tabs again; with one shell, a second opens first.
     pub(in crate::app) fn split_terminal(&mut self, panel: Focus) {
         let root = self.root.clone();
         let terminals = self.terminals(panel);
-        if !terminals.split && terminals.tabs.len() < 2 {
+        if terminals.split.is_none() && terminals.tabs.len() < 2 {
             terminals.add(&root);
             terminals.step(false);
         }
-        terminals.split = !terminals.split;
+        terminals.toggle_split();
         self.focus = panel;
+        self.terminal_selection = None;
     }
 
     /// `F3`: the search of the history, from what was typed before.
@@ -233,7 +267,7 @@ impl App {
     /// `Ctrl`+click in a terminal: the address in the browser, or the file at its line
     /// (TODO 5.1.3). Only `http`, `https` and files of the project.
     pub(in crate::app) fn open_terminal_link(&mut self, panel: Focus, point: (u16, u16)) -> bool {
-        let cell = clamped_cell(self.terminal_area(panel), point);
+        let cell = clamped_cell(self.terminal_screen(panel), point);
         let root = self.root.clone();
         let Some(link) = self.terminals(panel).current().link_at(cell, &root) else {
             return false;

@@ -7,6 +7,23 @@ CLAUDE.md
 AGENTS.md
 .claude/
 
+# Athena harness: its copy, the old rules and its evidence never stay in the project
+/athena.py
+/CLAUDE.old.md
+/.athena/
+
+# Test leftovers: pending insta snapshots, coverage, cargo-mutants runs
+*.snap.new
+*.pending-snap
+*.profraw
+*.profdata
+lcov.info
+mutants.out*/
+
+# Patch leftovers
+*.orig
+*.rej
+
 # Landing page (Astro) and the local Vercel link (project and team ids)
 site/node_modules/
 site/dist/

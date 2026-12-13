@@ -6,6 +6,7 @@
 
 use std::{
     fs,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -66,13 +67,33 @@ pub fn summary(root: &Path) -> String {
     };
     let notes: Vec<String> = list(root)
         .iter()
-        .filter_map(|name| fs::read_to_string(folder.join(name)).ok())
-        .map(|text| text.chars().take(MAX_NOTE).collect())
+        .filter_map(|name| head(&folder.join(name)))
         .collect();
     if notes.is_empty() {
         "No notes yet".into()
     } else {
         notes.join("\n\n")
+    }
+}
+
+/// The first 16 KiB of a note, never the whole of one put there by hand (E.11); a character cut
+/// at the limit is left out, a file that is not text is skipped.
+fn head(path: &Path) -> Option<String> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_NOTE as u64)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Some(text),
+        Err(error) if error.utf8_error().error_len().is_none() => {
+            let valid = error.utf8_error().valid_up_to();
+            let mut bytes = error.into_bytes();
+            bytes.truncate(valid);
+            String::from_utf8(bytes).ok()
+        }
+        Err(_) => None,
     }
 }
 
@@ -182,6 +203,16 @@ mod tests {
         for name in ["../x.md", "/etc/passwd", ".gitignore", "missing.md"] {
             assert!(forget(root, name).is_err(), "{name}");
         }
+        // A huge note put there by hand: only its first 16 KiB are read (what follows is not
+        // even text), a character cut at the limit is left out, a binary note is skipped.
+        let mut huge = "é".repeat(MAX_NOTE / 2 - 1).into_bytes();
+        huge.extend_from_slice("o€".as_bytes());
+        huge.extend(std::iter::repeat_n(0xff, 4 * MAX_NOTE));
+        fs::write(root.join(FOLDER).join("huge.md"), huge).unwrap();
+        fs::write(root.join(FOLDER).join("binary.md"), [b'a', 0xff, b'b']).unwrap();
+        let text = summary(root);
+        assert!(text.contains("éo") && !text.contains('€') && !text.contains('\u{fffd}'));
+        assert!(text.len() <= 3 * MAX_NOTE);
         #[cfg(unix)]
         {
             let other = tempfile::tempdir().unwrap();

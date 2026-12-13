@@ -302,10 +302,72 @@ fn f3_finds_in_the_history_shift_f3_clears_it_and_a_tab_takes_a_name() {
     );
     // Shift+F6 splits: two shells, the divider between them; again, one.
     press(&mut app, KeyCode::F(6), KeyModifiers::SHIFT);
-    assert!(app.bottom_terminal.split && app.bottom_terminal.tabs.len() >= 2);
+    assert!(app.bottom_terminal.split_pair().is_some() && app.bottom_terminal.tabs.len() >= 2);
     draw(&mut app, &mut terminal);
     press(&mut app, KeyCode::F(6), KeyModifiers::SHIFT);
-    assert!(!app.bottom_terminal.split);
+    assert_eq!(app.bottom_terminal.split, None);
+}
+
+#[test]
+fn a_click_in_a_split_pane_works_in_that_shell() {
+    let (mut app, mut terminal) = drawn(120, 40);
+    show_all(&mut app, &mut terminal);
+    app.focus = Focus::BottomTerminal;
+    press(&mut app, KeyCode::F(6), KeyModifiers::SHIFT);
+    draw(&mut app, &mut terminal);
+    // One tab for the two shells, named after both (Q120); the split button lit.
+    let tabs: Vec<_> = app
+        .regions
+        .terminal_tabs
+        .iter()
+        .filter(|(panel, ..)| *panel == Focus::BottomTerminal)
+        .copied()
+        .collect();
+    assert_eq!(tabs.len(), 1, "the split is one tab");
+    let top = terminal_lines(&terminal)[usize::from(app.regions.bottom_terminal.y)].clone();
+    assert!(top.contains(" 1 | 2 x "), "{top}");
+    // A click in the right half works in the second shell, in the left half in the first:
+    // the tab stays the same.
+    let area = app.regions.bottom_terminal;
+    let (left, right, row) = (area.x + 3, area.x + area.width - 4, area.y + 3);
+    mouse(
+        &mut app,
+        MouseEventKind::Down(MouseButton::Left),
+        right,
+        row,
+    );
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), right, row);
+    assert_eq!(
+        (app.bottom_terminal.active, app.focus),
+        (1, Focus::BottomTerminal)
+    );
+    assert_eq!(app.bottom_terminal.split_pair(), Some((0, 1)));
+    // The text chosen there is the second shell's: its cells start at the right half.
+    app.terminal_dragging = false;
+    let screen = app.terminal_screen(Focus::BottomTerminal);
+    assert!(screen.x > area.x + area.width / 2 - 2, "{screen:?}");
+    mouse(&mut app, MouseEventKind::Down(MouseButton::Left), left, row);
+    mouse(&mut app, MouseEventKind::Up(MouseButton::Left), left, row);
+    assert_eq!(app.bottom_terminal.active, 0);
+    // Keys go to the shell with the focus.
+    assert!(std::ptr::eq(
+        app.bottom_terminal.current(),
+        &app.bottom_terminal.tabs[0]
+    ));
+    // The tab's `x` closes the shell with the focus and ends the split.
+    draw(&mut app, &mut terminal);
+    let (_, index, _, close) = app.regions.terminal_tabs[0];
+    assert_eq!(index, 0);
+    mouse(
+        &mut app,
+        MouseEventKind::Down(MouseButton::Left),
+        close.x,
+        close.y,
+    );
+    assert_eq!(
+        (app.bottom_terminal.tabs.len(), app.bottom_terminal.split),
+        (1, None)
+    );
 }
 
 #[test]

@@ -622,6 +622,59 @@ pub struct Regions {
     pub help_tabs: Vec<(super::HelpTab, Rect)>,
     pub dependency_rows: Vec<(usize, Rect)>,
     pub choice_rows: Vec<(usize, Rect)>,
+    /// The rows of the archive dialog's list (0 is «Whole project» or «save here») and its
+    /// name field, for the mouse (F50, ciclo 49).
+    pub archive_rows: Vec<(usize, Rect)>,
+    pub archive_name: Rect,
+}
+
+/// Where each shell drawn in a terminal panel sits inside its border (F04): the one with the
+/// focus fills it; the two of the split tab share it — one above the other when `stacked`, else
+/// side by side — with a cell between them for the line.
+pub fn terminal_panes(terminals: &crate::terminal::Terminals, inner: Rect) -> Vec<(usize, Rect)> {
+    match terminals.on_screen()[..] {
+        [first, second] if terminals.stacked => {
+            let half = inner.height / 2;
+            vec![
+                (
+                    first,
+                    Rect {
+                        height: half.saturating_sub(1),
+                        ..inner
+                    },
+                ),
+                (
+                    second,
+                    Rect {
+                        y: inner.y + half,
+                        height: inner.height - half,
+                        ..inner
+                    },
+                ),
+            ]
+        }
+        [first, second] => {
+            let half = inner.width / 2;
+            vec![
+                (
+                    first,
+                    Rect {
+                        width: half.saturating_sub(1),
+                        ..inner
+                    },
+                ),
+                (
+                    second,
+                    Rect {
+                        x: inner.x + half,
+                        width: inner.width - half,
+                        ..inner
+                    },
+                ),
+            ]
+        }
+        _ => vec![(terminals.active, inner)],
+    }
 }
 
 /// A video's tab inside its border: the picture, then the progress row and the button row

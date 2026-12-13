@@ -1,4 +1,4 @@
-SozoIDE 0.9.4 Apache-2.0
+SozoIDE 0.9.5 Apache-2.0
 adler2 2.0.1 0BSD OR MIT OR Apache-2.0
 adobe-cmap-parser 0.4.1 MIT
 aes 0.8.4 MIT OR Apache-2.0

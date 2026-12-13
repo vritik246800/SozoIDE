@@ -307,11 +307,12 @@ fn the_compress_dialog_lists_and_chooses_a_folder_at_80x24() {
         let screen = frame(&mut app, width, height);
         assert!(screen.contains("Compress: choose"), "{screen}");
         assert!(screen.contains("[x] Whole project"), "{screen}");
+        // Whole project chooses every row, and every row shows it (ciclo 49).
         assert!(
-            screen.contains("[ ] ") && screen.contains("main.rs"),
+            !screen.contains("[ ] ") && screen.contains("main.rs"),
             "{screen}"
         );
-        assert!(screen.contains("Space marks"), "{screen}");
+        assert!(screen.contains("Space/click marks"), "{screen}");
     }
     app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     for (width, height) in [(80, 24), (60, 20)] {
