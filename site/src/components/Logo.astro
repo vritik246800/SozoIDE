@@ -1,0 +1,21 @@
+---
+// The flower of SozoIDE in SVG (src/data/flower.ts), drawn in the color of its text: the accent
+// of the theme wherever it sits.
+import { anthers, petals, ring, stamens, tomoe } from '../data/flower';
+
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+---
+<svg class:list={['flower', className]} viewBox="-170 -170 340 340" fill="none" stroke="currentColor" stroke-linejoin="miter" aria-hidden="true" focusable="false">
+  <g class="petals" stroke-width="6">{petals.map((d) => <path class="petal" d={d} />)}</g>
+  <g class="core" stroke-width="3.5">
+    <path class="ring" d={ring} />
+    <g class="tomoe">{tomoe.map((d) => <path d={d} />)}</g>
+  </g>
+  <g class="stamens" stroke-width="3.5">
+    {stamens.map((d) => <path class="stamen" d={d} />)}
+    {anthers.map((d) => <path class="anther" d={d} />)}
+  </g>
+</svg>
