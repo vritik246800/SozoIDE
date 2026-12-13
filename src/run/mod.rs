@@ -770,8 +770,8 @@ mod tests {
         assert!(typed("echo %PATH%", "windows", true).is_err());
         #[cfg(windows)]
         {
-            // As a person types them into Windows PowerShell, the stricter of the two.
-            use std::io::Write;
+            // The line Windows PowerShell gets when it is typed (the stricter of the two
+            // PowerShells: no `&&` of its own), run by it as a command.
             let folder = tempfile::tempdir().unwrap();
             let place = folder.path().join("a b");
             std::fs::create_dir(&place).unwrap();
@@ -779,27 +779,24 @@ mod tests {
             std::fs::write(&hello, "@echo SOZO_BAT_RAN\r\n").unwrap();
             let named = place.join("x$(Write-Output SOZO_INJECTED).bat");
             std::fs::write(&named, "@echo SOZO_NAME_SAFE\r\n").unwrap();
-            let mut text = String::new();
-            for file in [&hello, &named] {
+            for (file, mark) in [(&hello, "SOZO_BAT_RAN"), (&named, "SOZO_NAME_SAFE")] {
                 let line = command(file, folder.path(), "windows", |_| true, folder.path());
-                text.push_str(&typed(&line.unwrap(), "windows", true).unwrap());
-                text.push('\n');
+                let line = typed(&line.unwrap(), "windows", true).unwrap();
+                let line = line.trim_end_matches('\r');
+                let output = std::process::Command::new("powershell.exe")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", line])
+                    .stdin(std::process::Stdio::null())
+                    .output()
+                    .unwrap();
+                let said = String::from_utf8_lossy(&output.stdout);
+                let all = format!(
+                    "{line}\nstdout: {said}\nstderr: {}\n{:?}",
+                    String::from_utf8_lossy(&output.stderr),
+                    output.status
+                );
+                assert!(said.contains(mark), "{all}");
+                assert!(!said.contains("SOZO_INJECTED"), "{all}");
             }
-            let mut shell = std::process::Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-Command", "-"])
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .unwrap();
-            let mut input = shell.stdin.take().unwrap();
-            input.write_all(text.as_bytes()).unwrap();
-            drop(input);
-            let output = shell.wait_with_output().unwrap();
-            let said = String::from_utf8_lossy(&output.stdout);
-            assert!(said.contains("SOZO_BAT_RAN"), "{said}");
-            assert!(said.contains("SOZO_NAME_SAFE"), "{said}");
-            assert!(!said.contains("SOZO_INJECTED"), "{said}");
         }
     }
 

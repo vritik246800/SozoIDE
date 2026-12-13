@@ -248,6 +248,8 @@ keys Escape
 keys C-j
 for _ in $(seq 30); do tmux send-keys -t demo Down; done
 keys End
+# Files open to read (F48): I starts editing.
+keys i
 keys Enter
 keys Enter
 text 'pub fn first() -> u32 {'

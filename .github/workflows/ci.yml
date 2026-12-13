@@ -46,7 +46,14 @@ jobs:
         run: |
           report=target/nextest/ci/junit.xml
           if [ -f "$report" ]; then
-            awk -F'"' '/<testcase /{name=$2} /<failure/{print "::error::Failed " name ": " substr($2, 1, 300)}' "$report"
+            awk -F'"' '
+              /<testcase /{name=$2}
+              /<failure/{failed=1; said=substr($2, 1, 300); lines=0
+                if ($0 ~ /\/>$/) {failed=0; print "::error::Failed " name ": " said}; next}
+              failed && /<\/failure>/{failed=0; print "::error::Failed " name ": " said; next}
+              failed && lines < 12 {line=$0; sub(/^[ \t]+/, "", line)
+                if (line != "") {said=said " | " substr(line, 1, 300); lines++}}
+            ' "$report"
           fi
       # What only a release build does: the first start and an update refused by its checksum.
       - if: runner.os != 'Windows'

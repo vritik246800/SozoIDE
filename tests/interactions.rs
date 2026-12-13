@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use portable_pty::{Child, CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 struct ChildGuard(Box<dyn Child>);
 
@@ -18,6 +18,9 @@ impl Drop for ChildGuard {
 /// SozoIDE in a real terminal of 150 by 42, opened on `project`, past its splash.
 struct Session {
     child: ChildGuard,
+    /// Kept open: on Windows dropping it closes the ConPTY, and no key or click reaches the
+    /// app after that (E101).
+    _master: Box<dyn MasterPty + Send>,
     /// The home of the run, gone with the session.
     _home: tempfile::TempDir,
     output: Arc<Mutex<Vec<u8>>>,
@@ -80,6 +83,7 @@ impl Session {
         });
         let session = Self {
             child,
+            _master: pair.master,
             _home: home,
             output,
             writer,
